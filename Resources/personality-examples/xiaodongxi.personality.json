@@ -1,0 +1,76 @@
+{
+  "format": "meowyard.personality/1",
+  "comment": "小东西：贪吃、胆小、黏人。初值，上机后按日志调。速率单位：每分钟；fear 的回落单位：每秒。 v2（2026-11-29）：精力消耗加快、睡觉回升放慢，让 2–4 小时里出现明显的困和睡。",
+  "drives": {
+    "energy": {
+      "initial": 0.6,
+      "riseSleepingPerMin": 0.05,
+      "fallPerMin": {
+        "idle": 0.01,
+        "walk": 0.03,
+        "run": 0.08,
+        "play": 0.06
+      },
+      "awakeFallPerMin": 0.0135
+    },
+    "play": {
+      "initial": 0.3,
+      "risePerMin": 0.015,
+      "riseToyOrCursorVisiblePerMin": 0.05,
+      "fallAfter": {
+        "toy": 0.4,
+        "playfight": 0.4
+      }
+    },
+    "hunger": {
+      "initial": 0.5,
+      "risePerMin": 0.015,
+      "fallPerTreat": 0.5
+    },
+    "social": {
+      "initial": 0.4,
+      "riseAlonePerMin": 0.03,
+      "fallAfterSocial": 0.4
+    },
+    "fear": {
+      "initial": 0.0,
+      "decayPerSec": 0.06,
+      "heldDecayPerSec": 0.3
+    }
+  },
+  "scriptWeights": {
+    "toy": 0.6,
+    "social": 1.2,
+    "sleep": 1.2,
+    "selfcare": 1.0,
+    "object": 1.1,
+    "eat": 1.5,
+    "hide": 1.0
+  },
+  "startle": 1,
+  "holdToleranceSec": 0,
+  "liftFear": 0.6,
+  "liftPlayBoost": 0,
+  "foodGait": "run",
+  "smellRadiusBodies": "screen",
+  "batTreatChance": 0,
+  "zoomies": null,
+  "petApproachMaxSpeed": 1500,
+  "heldEffect": "hearts",
+  "groom": {
+    "durationSec": [
+      15,
+      40
+    ],
+    "intervalMin": [
+      8,
+      15
+    ]
+  },
+  "sleep": {
+    "durationMin": [
+      10,
+      25
+    ]
+  }
+}

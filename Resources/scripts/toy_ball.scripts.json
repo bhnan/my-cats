@@ -1,0 +1,7 @@
+{
+  "format":"mycats.scripts/1", "id":"toy_ball", "kind":"toy",
+  "cast":{"cat":{"needs":["move.run"]}}, "when":{},
+  "score":{"weight":1,"cooldownMin":0.25,"novelty":1,"distance":1},
+  "steps":[{"repeat":[{"chase":"ball","timeoutSec":90},{"strike":"ball","timeoutSec":30}],"count":3,"timeoutSec":300}],
+  "onCancel":[{"pose":"rest","timeoutSec":30}]
+}

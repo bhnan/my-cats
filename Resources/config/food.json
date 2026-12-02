@@ -1,0 +1,10 @@
+{
+  "format": "mycats.food-behavior/1",
+  "defaultEatingSeconds": 3.0,
+  "eatingSeconds": {
+    "xiashu": 3.0,
+    "xiaodongxi": 2.0
+  },
+  "approachOffsetBodies": 0.3,
+  "slideDurationSeconds": 0.25
+}

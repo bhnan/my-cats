@@ -1,0 +1,5 @@
+{
+  "angleDegreesPerPointPerSecond": 0.02,
+  "spring": 20,
+  "damping": 9
+}

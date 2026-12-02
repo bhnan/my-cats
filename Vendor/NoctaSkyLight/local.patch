@@ -1,0 +1,79 @@
+--- upstream
++++ local
+@@ -24 +24,2 @@
+-final class SkyLightBridge {
++@MainActor public final class SkyLightBridge {
++    public private(set) static var lastFailure: String = "not attempted"
+@@ -41,3 +42,6 @@
+-    private typealias FnSpaceSetAbsoluteLevel = @convention(c) (Int32, Int32, Int32) -> Int32
+-    private typealias FnShowSpaces = @convention(c) (Int32, CFArray) -> Int32
+-    private typealias FnSpaceAddWindows = @convention(c) (Int32, Int32, CFArray, Int32) -> Int32
++    private typealias FnSpaceSetAbsoluteLevel = @convention(c) (Int32, Int32, Int32) -> Void
++    private typealias FnSpaceGetAbsoluteLevel = @convention(c) (Int32, UInt64) -> Int32
++    // CGSInternal and yabai declare SLSShowSpaces as void. Treating its
++    // register contents as an error code rejects valid calls on macOS 27.
++    private typealias FnShowSpaces = @convention(c) (Int32, CFArray) -> Void
++    private typealias FnSpaceAddWindows = @convention(c) (Int32, Int32, CFArray, Int32) -> Void
+@@ -51,0 +56 @@
++    public var spaceID: Int32 { space }
+@@ -62,2 +67,5 @@
+-    init?() {
+-        guard let handle = dlopen(Self.frameworkPath, RTLD_NOW) else { return nil }
++    public init?() {
++        guard let handle = dlopen(Self.frameworkPath, RTLD_NOW) else {
++            Self.lastFailure = "SkyLight dlopen failed"
++            return nil
++        }
+@@ -73,0 +82 @@
++            let getLevel = symbol("SLSSpaceGetAbsoluteLevel", as: FnSpaceGetAbsoluteLevel.self),
+@@ -76 +85,4 @@
+-        else { return nil }
++        else {
++            Self.lastFailure = "SkyLight required symbol missing"
++            return nil
++        }
+@@ -84 +96,4 @@
+-        guard connection != 0 else { return nil }
++        guard connection != 0 else {
++            Self.lastFailure = "SLSMainConnectionID returned 0"
++            return nil
++        }
+@@ -87 +102,4 @@
+-        guard space != 0 else { return nil }
++        guard space > 0 else {
++            Self.lastFailure = "SLSSpaceCreate returned \(space)"
++            return nil
++        }
+@@ -89 +107 @@
+-        let levelResult = spaceSetAbsoluteLevel(
++        spaceSetAbsoluteLevel(
+@@ -92 +110,7 @@
+-        guard levelResult == 0, showSpace() else { return nil }
++        let actualLevel = getLevel(connection, UInt64(space))
++        guard actualLevel == SpaceLevel.notificationCenterAtScreenLock.rawValue else {
++            Self.lastFailure = "SkyLight space level readback was \(actualLevel), expected 400"
++            return nil
++        }
++        showSpaces(connection, [space] as CFArray)
++        Self.lastFailure = "none"
+@@ -103,3 +127,2 @@
+-    @discardableResult
+-    func showSpace() -> Bool {
+-        showSpaces(connection, [space] as CFArray) == 0
++    public func showSpace() {
++        showSpaces(connection, [space] as CFArray)
+@@ -109,4 +132,2 @@
+-    @discardableResult
+-    func adopt(_ window: NSWindow) -> Bool {
+-        guard window.windowNumber != 0 else { return false }
+-        let result = spaceAddWindows(
++    public func adopt(_ window: NSWindow) {
++        spaceAddWindows(
+@@ -115 +135,0 @@
+-        return result == 0
+@@ -120 +140 @@
+-    static var isAvailable: Bool {
++    public static var isAvailable: Bool {
+@@ -123 +143 @@
+-            "SLSMainConnectionID", "SLSSpaceCreate", "SLSSpaceSetAbsoluteLevel",
++            "SLSMainConnectionID", "SLSSpaceCreate", "SLSSpaceSetAbsoluteLevel", "SLSSpaceGetAbsoluteLevel",

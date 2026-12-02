@@ -1,0 +1,35 @@
+{
+  "format": "mycats.scripts/1",
+  "id": "idle",
+  "kind": "autonomous",
+  "cast": {
+    "cat": {
+      "needs": [
+        "idle"
+      ]
+    }
+  },
+  "when": {
+    "all": []
+  },
+  "score": {
+    "weight": 1,
+    "cooldownMin": 0,
+    "novelty": 1.5,
+    "distance": 1
+  },
+  "steps": [
+    {
+      "play": "idle",
+      "durationMin": 20,
+      "durationMax": 60,
+      "timeoutSec": 65
+    },
+    {
+      "play": "selfcare",
+      "count": 1,
+      "probability": 0.2,
+      "timeoutSec": 30
+    }
+  ]
+}

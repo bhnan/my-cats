@@ -1,0 +1,17 @@
+{
+  "format": "mycats.toy-display/1",
+  "ballRadiusPoints": 32,
+  "ballSpawnFraction": 0.36,
+  "lureHeightPoints": 100,
+  "wandLengthPoints": 200,
+  "wandAngleDegrees": 30,
+  "ropeSegmentLengthPoints": 12,
+  "lureCenterFraction": 0.45,
+  "lureRadiusFraction": 0.25,
+  "idleInterestSeconds": 25,
+  "activeInterestSeconds": 3,
+  "movingThresholdPointsPerSecond": 12,
+  "squeezeSeconds": 3,
+  "squeezeSpeedPointsPerSecond": 5,
+  "squeezeDeltaVMetresPerSecond": 0.3
+}

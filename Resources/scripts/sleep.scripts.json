@@ -1,0 +1,37 @@
+{
+  "format": "mycats.scripts/1",
+  "id": "sleep",
+  "kind": "autonomous",
+  "cast": {
+    "cat": {
+      "needs": [
+        "sleep"
+      ]
+    }
+  },
+  "when": {
+    "all": []
+  },
+  "score": {
+    "weight": 1,
+    "cooldownMin": 2,
+    "novelty": 1.5,
+    "distance": 1
+  },
+  "steps": [
+    {
+      "pose": "sleep",
+      "timeoutSec": 30
+    },
+    {
+      "effect": "zzz",
+      "timeoutSec": 5
+    },
+    {
+      "play": "sleep",
+      "durationMin": 120,
+      "durationMax": 300,
+      "timeoutSec": 305
+    }
+  ]
+}

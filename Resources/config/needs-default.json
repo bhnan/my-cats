@@ -1,0 +1,61 @@
+{
+  "format": "meowyard.personality/1",
+  "drives": {
+    "energy": {
+      "initial": 0.7,
+      "riseSleepingPerMin": 0.05,
+      "fallPerMin": {
+        "idle": 0.0045,
+        "walk": 0.02,
+        "run": 0.08,
+        "play": 0.07,
+        "parkour": 0.25
+      }
+    },
+    "play": {
+      "initial": 0.4,
+      "risePerMin": 0.025,
+      "riseToyOrCursorVisiblePerMin": 0.1,
+      "fallAfter": {
+        "toy": 0.4,
+        "playfight": 0.4,
+        "parkour": 0.7,
+        "stalk": 0.3
+      }
+    },
+    "hunger": {
+      "initial": 0.4,
+      "risePerMin": 0.01,
+      "fallPerTreat": 0.5
+    },
+    "social": {
+      "initial": 0.35,
+      "riseAlonePerMin": 0.025,
+      "fallAfterSocial": 0.45
+    },
+    "fear": {
+      "initial": 0,
+      "decayPerSec": 0.06,
+      "heldDecayPerSec": 0.25
+    }
+  },
+  "liftFear": 0,
+  "liftPlayBoost": 0,
+  "aloneDistanceBodies": 4.0,
+  "groom": {
+    "durationSec": [
+      15,
+      40
+    ],
+    "intervalMin": [
+      8,
+      15
+    ]
+  },
+  "sleep": {
+    "durationMin": [
+      10,
+      25
+    ]
+  }
+}

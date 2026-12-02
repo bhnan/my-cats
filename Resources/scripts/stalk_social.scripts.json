@@ -1,0 +1,18 @@
+{
+  "format": "mycats.scripts/2",
+  "id": "stalk_social",
+  "kind": "social",
+  "cast": {
+    "a": { "needs": ["stalk.in", "move.stalk", "stalk.strike"], "tags": ["cat"] },
+    "b": { "tags": ["cat"] }
+  },
+  "when": { "trigger": "encounter" },
+  "score": { "weight": 1, "cooldownMin": 3, "novelty": 1, "distance": 1 },
+  "steps": [
+    { "actor": "a", "face": "actor:b", "timeoutSec": 30 },
+    { "actor": "a", "play": "stalk.in", "count": 1, "timeoutSec": 30 },
+    { "actor": "a", "goto": "chase:a", "gait": "stalk", "timeoutSec": 120 },
+    { "actor": "a", "face": "actor:b", "timeoutSec": 30 },
+    { "actor": "a", "play": "stalk.strike", "count": 1, "timeoutSec": 30 }
+  ]
+}

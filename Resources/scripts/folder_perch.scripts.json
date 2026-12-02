@@ -1,0 +1,45 @@
+{
+  "format": "mycats.scripts/1",
+  "id": "folder_perch",
+  "kind": "object",
+  "cast": {
+    "cat": {
+      "needs": [
+        "move.walk"
+      ]
+    }
+  },
+  "when": {},
+  "score": {
+    "weight": 1,
+    "cooldownMin": 2,
+    "novelty": 1.5,
+    "distance": 1
+  },
+  "steps": [
+    {
+      "goto": "object",
+      "timeoutSec": 180
+    },
+    {
+      "pose": "rest",
+      "timeoutSec": 30
+    },
+    {
+      "wait": "timer",
+      "durationMin": 20,
+      "durationMax": 35,
+      "timeoutSec": 40
+    }
+  ],
+  "onCancel": [
+    {
+      "pose": "rest",
+      "timeoutSec": 30
+    },
+    {
+      "goto": "relocate",
+      "timeoutSec": 180
+    }
+  ]
+}

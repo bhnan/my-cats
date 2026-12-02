@@ -1,0 +1,95 @@
+{
+  "format": "mycats.scripts/1",
+  "id": "greeting",
+  "kind": "social",
+  "cast": {
+    "a": {
+      "needs": [
+        "move.walk",
+        "social.greet"
+      ],
+      "tags": [
+        "cat"
+      ]
+    },
+    "b": {
+      "needs": [
+        "move.walk",
+        "social.greet"
+      ],
+      "tags": [
+        "cat"
+      ]
+    }
+  },
+  "when": {
+    "all": [
+      "idle"
+    ],
+    "maxDistanceBodies": 12
+  },
+  "score": {
+    "weight": 1,
+    "cooldownMin": 2,
+    "novelty": 1.5,
+    "distance": 1
+  },
+  "steps": [
+    {
+      "parallel": [
+        {
+          "actor": "a",
+          "goto": "greeting:a",
+          "distanceBodies": 1.0
+        },
+        {
+          "actor": "b",
+          "goto": "greeting:b",
+          "distanceBodies": 1.0
+        }
+      ],
+      "timeoutSec": 20
+    },
+    {
+      "parallel": [
+        {
+          "actor": "a",
+          "face": "actor:b"
+        },
+        {
+          "actor": "b",
+          "face": "actor:a"
+        }
+      ],
+      "timeoutSec": 20
+    },
+    {
+      "parallel": [
+        {
+          "actor": "a",
+          "play": "social.greet",
+          "count": 1
+        },
+        {
+          "actor": "b",
+          "play": "social.greet",
+          "count": 1
+        }
+      ],
+      "timeoutSec": 30
+    },
+    {
+      "parallel": [
+        {
+          "actor": "a",
+          "goto": "away:a"
+        },
+        {
+          "actor": "b",
+          "goto": "away:b"
+        }
+      ],
+      "timeoutSec": 20
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "format": "meowyard.personality/1",
+  "comment": "夏树：调皮、爱玩、胆大。初值，上机后按日志调。速率单位：每分钟；fear 的回落单位：每秒。 v2（2026-11-29）：精力消耗加快、睡觉回升放慢，让 2–4 小时里出现明显的困和睡。",
+  "drives": {
+    "energy": {
+      "initial": 0.8,
+      "riseSleepingPerMin": 0.05,
+      "fallPerMin": {
+        "idle": 0.012,
+        "walk": 0.03,
+        "run": 0.08,
+        "play": 0.08,
+        "parkour": 0.25
+      },
+      "awakeFallPerMin": 0.0105
+    },
+    "play": {
+      "initial": 0.5,
+      "risePerMin": 0.04,
+      "riseToyOrCursorVisiblePerMin": 0.15,
+      "fallAfter": {
+        "toy": 0.4,
+        "parkour": 0.7,
+        "stalk": 0.3,
+        "playfight": 0.4
+      }
+    },
+    "hunger": {
+      "initial": 0.3,
+      "risePerMin": 0.008,
+      "fallPerTreat": 0.5
+    },
+    "social": {
+      "initial": 0.3,
+      "riseAlonePerMin": 0.02,
+      "fallAfterSocial": 0.5
+    },
+    "fear": {
+      "initial": 0.0,
+      "decayPerSec": 0.06,
+      "heldDecayPerSec": 0.2
+    }
+  },
+  "scriptWeights": {
+    "toy": 1.5,
+    "parkour": 1.0,
+    "stalk": 1.2,
+    "social": 1.0,
+    "sleep": 0.9,
+    "selfcare": 0.8,
+    "object": 1.0,
+    "eat": 0.8
+  },
+  "startle": 0,
+  "holdToleranceSec": [
+    4,
+    8
+  ],
+  "liftFear": 0,
+  "liftPlayBoost": 0.2,
+  "foodGait": "walk",
+  "smellRadiusBodies": 6,
+  "batTreatChance": 0.3,
+  "zoomies": {
+    "intervalMin": [
+      20,
+      40
+    ],
+    "durationSec": [
+      10,
+      30
+    ],
+    "cooldownMin": 10
+  },
+  "petApproachMaxSpeed": null,
+  "heldEffect": null,
+  "groom": {
+    "durationSec": [
+      15,
+      40
+    ],
+    "intervalMin": [
+      8,
+      15
+    ]
+  },
+  "sleep": {
+    "durationMin": [
+      10,
+      25
+    ]
+  }
+}

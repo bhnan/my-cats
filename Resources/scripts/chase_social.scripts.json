@@ -1,0 +1,12 @@
+{
+  "format": "mycats.scripts/2",
+  "id": "chase_social",
+  "kind": "social",
+  "cast": { "a": { "needs": ["move.walk"], "tags": ["cat"] }, "b": { "needs": ["move.walk"], "tags": ["cat"] } },
+  "when": { "trigger": "encounter" },
+  "score": { "weight": 1, "cooldownMin": 3, "novelty": 1, "distance": 1 },
+  "steps": [
+    { "actor": "a", "goto": "chase:a", "gait": "walk", "timeoutSec": 90 },
+    { "actor": "b", "goto": "chase:b", "gait": "walk", "timeoutSec": 90 }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "format": "mycats.scripts/1",
+  "id": "tap",
+  "kind": "reaction",
+  "cast": {
+    "cat": {
+      "needs": [
+        "react.tap"
+      ]
+    }
+  },
+  "when": {
+    "all": []
+  },
+  "score": {
+    "weight": 1,
+    "cooldownMin": 0,
+    "novelty": 1.5,
+    "distance": 1
+  },
+  "steps": [
+    {
+      "pose": "rest",
+      "timeoutSec": 30
+    },
+    {
+      "play": "react.tap",
+      "count": 1,
+      "timeoutSec": 30
+    }
+  ]
+}

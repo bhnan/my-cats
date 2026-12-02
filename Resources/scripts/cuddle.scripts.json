@@ -1,0 +1,49 @@
+{
+  "format": "mycats.scripts/1",
+  "id": "cuddle",
+  "kind": "social",
+  "cast": {
+    "a": {
+      "needs": [
+        "sleep",
+        "joint.cuddle.in",
+        "joint.cuddle.loop",
+        "joint.cuddle.out"
+      ],
+      "tags": [
+        "cat"
+      ]
+    },
+    "b": {
+      "needs": [
+        "sleep",
+        "joint.cuddle.in",
+        "joint.cuddle.loop",
+        "joint.cuddle.out"
+      ],
+      "tags": [
+        "cat"
+      ],
+      "pairWith": "a"
+    }
+  },
+  "when": {
+    "all": [
+      "idle",
+      "sleep"
+    ],
+    "pairEntry": "joint.cuddle.in"
+  },
+  "score": {
+    "weight": 1,
+    "cooldownMin": 2,
+    "novelty": 1.5,
+    "distance": 1
+  },
+  "steps": [
+    {
+      "joint": "joint.cuddle",
+      "timeoutSec": 90
+    }
+  ]
+}

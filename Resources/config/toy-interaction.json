@@ -1,0 +1,36 @@
+{
+  "format": "mycats.toy-interaction/1",
+  "attentionBodies": 3.0,
+  "heightToleranceSittingHeights": 0.15,
+  "positionToleranceBodies": 0.15,
+  "turnDeadZoneBodies": 0.3,
+  "pawRadiusBodies": 0.15,
+  "impacts": {
+    "forward": {
+      "deltaV": 4.0,
+      "angleDegrees": 15.0
+    },
+    "ground": {
+      "deltaV": 2.0,
+      "angleDegrees": -30.0
+    },
+    "up": {
+      "deltaV": 3.0,
+      "angleDegrees": 45.0
+    },
+    "catch": {
+      "deltaV": 2.5,
+      "angleDegrees": 90.0
+    }
+  },
+  "minimumSeparationBodies": 0.8,
+  "waitingDistanceBodies": 1.25,
+  "chaseReplanSeconds": 0.25,
+  "chaseLostSeconds": 3,
+  "chaseNoNearSeconds": 20,
+  "chaseNearBodies": 0.5,
+  "opportunityDistanceBodies": 0.3,
+  "opportunityIntervalSeconds": 0.5,
+  "opportunityProbability": 0.5,
+  "strikeCooldownSeconds": 1
+}

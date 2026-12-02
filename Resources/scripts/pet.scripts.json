@@ -1,0 +1,36 @@
+{
+  "format": "mycats.scripts/1",
+  "id": "pet",
+  "kind": "reaction",
+  "cast": {
+    "cat": {
+      "needs": [
+        "react.pet"
+      ]
+    }
+  },
+  "when": {
+    "all": []
+  },
+  "score": {
+    "weight": 1,
+    "cooldownMin": 0,
+    "novelty": 1.5,
+    "distance": 1
+  },
+  "steps": [
+    {
+      "pose": "rest",
+      "timeoutSec": 30
+    },
+    {
+      "effect": "hearts",
+      "timeoutSec": 5
+    },
+    {
+      "play": "react.pet",
+      "timeoutSec": 600,
+      "until": "petEnd"
+    }
+  ]
+}

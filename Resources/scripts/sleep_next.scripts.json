@@ -1,0 +1,80 @@
+{
+  "format": "mycats.scripts/1",
+  "id": "sleep_next",
+  "kind": "social",
+  "cast": {
+    "a": {
+      "needs": [
+        "sleep"
+      ],
+      "tags": [
+        "cat"
+      ]
+    },
+    "b": {
+      "needs": [
+        "sleep",
+        "move.walk"
+      ],
+      "tags": [
+        "cat"
+      ]
+    }
+  },
+  "when": {
+    "all": [
+      "idle"
+    ],
+    "actors": {
+      "a": [
+        "sleep"
+      ]
+    },
+    "notActors": {
+      "b": [
+        "sleep"
+      ]
+    }
+  },
+  "score": {
+    "weight": 1,
+    "cooldownMin": 2,
+    "novelty": 1.5,
+    "distance": 1
+  },
+  "steps": [
+    {
+      "actor": "b",
+      "goto": "sleepNext:b",
+      "timeoutSec": 20
+    },
+    {
+      "actor": "b",
+      "face": "jointFacing:b",
+      "timeoutSec": 30
+    },
+    {
+      "actor": "b",
+      "pose": "sleep",
+      "timeoutSec": 30
+    },
+    {
+      "wait": "timer",
+      "durationMin": 5,
+      "durationMax": 10,
+      "timeoutSec": 15
+    },
+    {
+      "joint": "joint.cuddle",
+      "probability": 0.7,
+      "skipIfPairMissing": true,
+      "timeoutSec": 90
+    },
+    {
+      "wait": "timer",
+      "durationMin": 5,
+      "durationMax": 10,
+      "timeoutSec": 15
+    }
+  ]
+}

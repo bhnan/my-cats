@@ -1,0 +1,7 @@
+{
+  "format":"mycats.scripts/1", "id":"toy_lure", "kind":"toy",
+  "cast":{"cat":{"needs":[]}}, "when":{},
+  "score":{"weight":1,"cooldownMin":0.1,"novelty":1,"distance":1},
+  "steps":[{"repeat":[{"chase":"lure","timeoutSec":90},{"strike":"lure","timeoutSec":30}],"count":3,"timeoutSec":300}],
+  "onCancel":[{"pose":"rest","timeoutSec":30}]
+}

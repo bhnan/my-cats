@@ -1,0 +1,88 @@
+{
+  "format": "mycats.scripts/1",
+  "id": "play_fight",
+  "kind": "social",
+  "cast": {
+    "a": {
+      "needs": [
+        "move.walk",
+        "joint.playfight"
+      ],
+      "tags": [
+        "cat"
+      ]
+    },
+    "b": {
+      "needs": [
+        "move.walk",
+        "joint.playfight"
+      ],
+      "tags": [
+        "cat"
+      ],
+      "pairWith": "a"
+    }
+  },
+  "when": {
+    "all": [
+      "idle"
+    ]
+  },
+  "score": {
+    "weight": 1,
+    "cooldownMin": 2,
+    "novelty": 1.5,
+    "distance": 1
+  },
+  "steps": [
+    {
+      "parallel": [
+        {
+          "actor": "a",
+          "goto": "jointStart:a"
+        },
+        {
+          "actor": "b",
+          "goto": "jointStart:b"
+        }
+      ],
+      "timeoutSec": 20
+    },
+    {
+      "parallel": [
+        {
+          "actor": "a",
+          "face": "jointFacing:a"
+        },
+        {
+          "actor": "b",
+          "face": "jointFacing:b"
+        }
+      ],
+      "timeoutSec": 20
+    },
+    {
+      "parallel": [
+        {
+          "actor": "a",
+          "pose": "move"
+        },
+        {
+          "actor": "b",
+          "pose": "move"
+        }
+      ],
+      "timeoutSec": 30
+    },
+    {
+      "sync": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "joint": "joint.playfight",
+      "timeoutSec": 30
+    }
+  ]
+}

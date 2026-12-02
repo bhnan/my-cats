@@ -1,0 +1,28 @@
+{
+  "format": "mycats.scripts/1",
+  "id": "groom",
+  "kind": "autonomous",
+  "cast": {
+    "cat": {
+      "needs": [
+        "selfcare"
+      ]
+    }
+  },
+  "when": {
+    "all": []
+  },
+  "score": {
+    "weight": 1,
+    "cooldownMin": 1,
+    "novelty": 1.5,
+    "distance": 1
+  },
+  "steps": [
+    {
+      "play": "selfcare",
+      "count": 1,
+      "timeoutSec": 30
+    }
+  ]
+}

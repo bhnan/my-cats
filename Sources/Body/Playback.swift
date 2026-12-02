@@ -53,6 +53,16 @@ public struct PlaybackScheduler {
     queue = []
     finishGaitWithoutNextClip = true
   }
+  /// Cancel a previously scheduled gait exit while still in its loop.
+  public mutating func continueGaitLoop() throws {
+    guard let id = activeClip, let clip = lookup(id), clip.type == .gait,
+      clip.segments.indices.contains(segmentIndex), clip.segments[segmentIndex].name == "loop"
+    else { throw BodyError.invalidRoute }
+    pending = nil
+    queue = []
+    finishGaitWithoutNextClip = false
+    endingGait = false
+  }
   /// In/out use their own bounded wall durations; loop remains at source rate.
   public mutating func requestHandlingTransition(_ clipID: String) throws {
     guard let clip = character.clips.first(where: { $0.id == clipID }) else {

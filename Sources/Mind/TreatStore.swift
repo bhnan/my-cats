@@ -25,7 +25,7 @@ public struct TreatStore: Sendable {
   public func isEating(actor: String) -> Bool { eating.values.contains { $0.actor == actor } }
   public func isBeingEaten(_ id: Int) -> Bool { eating[id] != nil || eatingIntros.contains(id) }
   public mutating func beginEatingIntro(actor: String) -> Bool {
-    guard let treat = treats.first(where: { $0.owner == actor }) else { return false }
+    guard let treat = treats.first(where: { $0.owner == actor && !$0.beingDragged }) else { return false }
     eatingIntros.insert(treat.id)
     return true
   }
@@ -35,7 +35,6 @@ public struct TreatStore: Sendable {
       let i = treats.firstIndex(where: { $0.id == id && !$0.beingDragged })
     else { return (false, nil) }
     let owner = treats[i].owner
-    treats[i].owner = nil
     treats[i].beingDragged = true
     return (true, owner)
   }
@@ -57,11 +56,10 @@ public struct TreatStore: Sendable {
       Treat(id: nextID, ground: clamped, beingDragged: dragging, bodyLength: bodyLength))
     return .placed(nextID, clamped)
   }
-  /// Pointer dragging is separate from claims: nobody can claim a treat until
-  /// the user releases it, even while the pointer crosses a cat.
+  /// Dragging preserves existing ownership; it is not visible to new claimants.
   public mutating func drag(_ id: Int, to point: WorldPoint, bounds: WorldRect) -> Bool {
     guard point.x.isFinite, point.y.isFinite,
-      let i = treats.firstIndex(where: { $0.id == id && $0.beingDragged && $0.owner == nil })
+      let i = treats.firstIndex(where: { $0.id == id && $0.beingDragged })
     else { return false }
     treats[i].ground = WorldPoint(
       x: min(bounds.maxX, max(bounds.minX, point.x)),
@@ -105,7 +103,7 @@ public struct TreatStore: Sendable {
     _ id: Int, actor: String, at now: Double, duration: Double
   ) -> Event? {
     guard now.isFinite, duration.isFinite, duration > 0,
-      treats.contains(where: { $0.id == id && $0.owner == actor }), eating[id] == nil
+      treats.contains(where: { $0.id == id && $0.owner == actor && !$0.beingDragged }), eating[id] == nil
     else { return nil }
     eating[id] = Eating(id: id, actor: actor, start: now, duration: duration)
     eatingIntros.remove(id)

@@ -31,6 +31,8 @@ import PetPackKit
   public var waitingActors: Set<String> = []
   public var pursuits: [String: ToyPursuitState] = [:]
   public var queuedShots: [String: Shot] = [:]
+  public var queuedShotTargets: [String: WorldPoint] = [:]
+  public var queuedShotGoals: [String: WorldPoint] = [:]
   public init() {}
   /// Cancel an actor's toy behavior and release every transient reservation.
   public func cancel(actor: String, sink: (any ToyAttackSink)?) {
@@ -38,12 +40,47 @@ import PetPackKit
     seatReservations.removeValue(forKey: actor)
     waitingActors.remove(actor)
     queuedShots.removeValue(forKey: actor)
+    queuedShotTargets.removeValue(forKey: actor)
+    queuedShotGoals.removeValue(forKey: actor)
     if var pursuit = pursuits[actor] {
       pursuit.resetChase()
       pursuits[actor] = pursuit
     }
   }
   public func finishRetreat(actor: String) { seatReservations.removeValue(forKey: actor) }
+  /// Drop an unplayed attack and sample the latest toy after the gait stops.
+  public func prepareRetarget(actor: String) {
+    queuedShots.removeValue(forKey: actor)
+    queuedShotTargets.removeValue(forKey: actor)
+    queuedShotGoals.removeValue(forKey: actor)
+    if var state = pursuits[actor] {
+      state.requestReplan()
+      pursuits[actor] = state
+    }
+  }
+  public func pausePursuit(actor: String, now: Double) {
+    var state = pursuits[actor] ?? ToyPursuitState()
+    state.pause(now: now)
+    pursuits[actor] = state
+  }
+  /// Keep abandonment timers advancing while a gait finishes or a ball is held.
+  public func observeWhileWaiting(
+    now: Double, name: String, target: ToyTargetSnapshot,
+    actor: any SocialCharacterView, plan: ToyPlan?, config: ToyInteractionConfig
+  ) -> (reason: String, distance: Double)? {
+    let length = actor.socialBodyLength * actor.socialScale
+    guard length > 0 else { return nil }
+    let ground = target.groundPosition ?? target.position
+    let distance = hypot(ground.x - actor.socialFoot.x, ground.y - actor.socialFoot.y) / length
+    let near = name == "lure"
+      ? plan?.idealFootX.map { abs($0 - actor.socialFoot.x) / length } ?? .infinity
+      : distance
+    var state = pursuits[actor.socialID] ?? ToyPursuitState()
+    let reason = state.observe(
+      now: now, distanceBodies: distance, nearDistanceBodies: near, config: config)
+    pursuits[actor.socialID] = state
+    return reason.map { ($0, name == "lure" ? near : distance) }
+  }
 
   public func consider(
     now: Double, engine: ScriptEngine, actors: [MindActor], source: any ToyObservationSource,
@@ -143,6 +180,7 @@ import PetPackKit
   ) throws -> (ChaseOutcome, ToyPlan?) {
     let id = actor.socialID
     var pursuit = pursuits[id] ?? ToyPursuitState()
+    pursuit.resume(now: now)
     let length = actor.socialBodyLength * actor.socialScale
     let targetGround = target.groundPosition ?? target.position
     let distance =
@@ -206,6 +244,8 @@ import PetPackKit
       {
         let shot = Shot(clipID: clipID, kind: kind, facing: facing, reason: reason)
         queuedShots[id] = shot
+        queuedShotTargets[id] = targetGround
+        queuedShotGoals[id] = WorldPoint(x: x, y: plan.targetFootY ?? actor.socialFoot.y)
         let wasMoving = actor.isMoving
         if wasMoving { try actor.stopMotion() }
         pursuits[id] = pursuit

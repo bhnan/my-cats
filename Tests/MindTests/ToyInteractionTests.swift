@@ -239,7 +239,7 @@ private func toyConfig() throws -> ToyInteractionConfig {
   let boundary = lost.observe(now: 3, distanceBodies: 4, config: c)
   let beyond = lost.observe(now: 3.01, distanceBodies: 4, config: c)
   #expect(boundary == nil)
-  #expect(beyond == "outside_attention")
+  #expect(beyond == nil)
 }
 @Test func toyOpportunityPrioritizesPredictionAndUsesRateAndCooldown() throws {
   let c = try toyConfig()
@@ -422,11 +422,7 @@ private func fakeStrikePackage() throws -> CharacterPackage {
   let result = try coordinator.chase(
     now: 4.1, name: "ball", target: far, actor: actor, package: pkg,
     others: [], config: config, previousPlan: next.1, stoppingForStrike: false, random: 1)
-  if case .gaveUp(let reason, _) = result.0 {
-    #expect(reason == "outside_attention")
-  } else {
-    Issue.record("expected abandonment")
-  }
+  if case .gaveUp(let reason, _) = result.0 { Issue.record("unexpected abandonment: \(reason)") }
 }
 
 @Test @MainActor func toyCoordinatorOpportunityShotRespectsCooldown() throws {
@@ -594,7 +590,7 @@ private func fakeStrikePackage() throws -> CharacterPackage {
     pursuit.observe(now: 22, distanceBodies: 4.0, nearDistanceBodies: 0.1, config: config) == nil)
   #expect(
     pursuit.observe(now: 26, distanceBodies: 4.0, nearDistanceBodies: 0.1, config: config)
-      == "outside_attention")
+      == nil)
 }
 
 @Test(.enabled(if: ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"] != nil))
@@ -661,4 +657,25 @@ func realFeatherGapSelectsReachablePounceByCollisionRadius() throws {
     let commands = engine.tick(at: 1, actors: [cat])
     #expect(commands.contains { $0.actor == "cat" && $0.action == .cancel })
   }
+}
+
+@Test func pursuitBeyondFiveBodiesKeepsTrackingUntilTwentySecondsWithoutNear() throws {
+  let config = try toyConfig()
+  for _ in ["ball", "lure"] {
+    var pursuit = ToyPursuitState()
+    #expect(pursuit.observe(now: 0, distanceBodies: 5.1, config: config) == nil)
+    #expect(pursuit.observe(now: 3.1, distanceBodies: 5.1, config: config) == nil)
+    #expect(pursuit.observe(now: 19.9, distanceBodies: 5.1, config: config) == nil)
+    #expect(pursuit.observe(now: 20, distanceBodies: 5.1, config: config) == "no_near_20s")
+  }
+}
+
+@Test func heldBallPausesTheTwentySecondChaseClock() throws {
+  let config = try toyConfig()
+  var pursuit = ToyPursuitState()
+  #expect(pursuit.observe(now: 0, distanceBodies: 5, config: config) == nil)
+  pursuit.pause(now: 5)
+  pursuit.resume(now: 35)
+  #expect(pursuit.observe(now: 49.9, distanceBodies: 5, config: config) == nil)
+  #expect(pursuit.observe(now: 50, distanceBodies: 5, config: config) == "no_near_20s")
 }

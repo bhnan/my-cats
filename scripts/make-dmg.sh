@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 repo="$(pwd)"
 packs="${MYCATS_PACKS_DIR:-$HOME/Projects/my-cats-assets/packs}"
 icon_source="${MYCATS_ICON_SOURCE:-$packs/xiashu.character/hubs/front.png}"
-version=1.1.7
+version=1.1.8
 build_number=$(git rev-list --count HEAD)
 lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 raw=$(mktemp -d "${TMPDIR:-/tmp}/mycats-m10.XXXXXXXX")

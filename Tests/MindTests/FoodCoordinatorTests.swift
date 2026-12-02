@@ -118,26 +118,26 @@ private func foodActor(
   #expect(!coordinator.assign(actors: [foodActor("a", x: 100, speed: 100)], store: &store).isEmpty)
 }
 
-@Test func placedTreatCanBePickedUpAndClaimIsReleasedButEatingCannot() throws {
+@Test func placedTreatDragPreservesClaimButEatingCannotBeDragged() throws {
   let bounds = WorldRect(minX: 0, minY: 0, maxX: 500, maxY: 500)
   var store = TreatStore()
   _ = store.place(.init(x: 100, y: 100), bounds: bounds)
   _ = store.claim(1, actor: "a")
   let drag = store.beginDrag(1)
   #expect(drag.started && drag.previousOwner == "a")
-  #expect(store.treats[0].owner == nil && store.treats[0].beingDragged)
+  #expect(store.treats[0].owner == "a" && store.treats[0].beingDragged)
   #expect(store.claim(1, actor: "b") == nil)
   let moved = store.drag(1, to: .init(x: 800, y: 400), bounds: bounds)
   #expect(moved)
   #expect(store.treats[0].ground == .init(x: 500, y: 400))
   let dropped = store.drop(1)
   #expect(dropped)
-  #expect(store.claim(1, actor: "b") != nil)
-  _ = store.beginEatingIntro(actor: "b")
+  #expect(store.claim(1, actor: "b") == nil)
+  _ = store.beginEatingIntro(actor: "a")
   #expect(!store.beginDrag(1).started)
-  #expect(store.startEating(1, actor: "b", at: 0, duration: 3) != nil)
+  #expect(store.startEating(1, actor: "a", at: 0, duration: 3) != nil)
   #expect(!store.beginDrag(1).started)
-  #expect(store.treats[0].owner == "b" && !store.treats[0].beingDragged)
+  #expect(store.treats[0].owner == "a" && !store.treats[0].beingDragged)
 }
 
 @Test func foodContestUsesArrivalTimeIndependentlyOfActorOrder() {

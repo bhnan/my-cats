@@ -289,23 +289,29 @@ public struct StrikeImpactGate: Sendable {
 /// the same abandonment and probability boundaries without OS dependencies.
 public struct ToyPursuitState: Sendable {
   public private(set) var startedAt: Double?, outsideSince: Double?, lastNearAt: Double?
+  private var pausedAt: Double?
   public private(set) var nextReplanAt = 0.0, nextOpportunityAt = 0.0, nextStrikeAt = 0.0
   public init() {}
+  public mutating func pause(now: Double) {
+    if pausedAt == nil { pausedAt = now }
+  }
+  public mutating func resume(now: Double) {
+    guard let pausedAt else { return }
+    let elapsed = max(0, now - pausedAt)
+    if let value = startedAt { startedAt = value + elapsed }
+    if let value = lastNearAt { lastNearAt = value + elapsed }
+    self.pausedAt = nil
+  }
   public mutating func observe(
     now: Double, distanceBodies: Double, nearDistanceBodies: Double? = nil,
     config: ToyInteractionConfig
   ) -> String? {
     if startedAt == nil { startedAt = now }
-    if distanceBodies > config.attentionBodies {
-      if outsideSince == nil { outsideSince = now }
-    } else {
-      outsideSince = nil
-    }
     if (nearDistanceBodies ?? distanceBodies) <= config.chaseNearBodies { lastNearAt = now }
-    if let outsideSince, now - outsideSince > config.chaseLostSeconds { return "outside_attention" }
     if now - (lastNearAt ?? startedAt ?? now) >= config.chaseNoNearSeconds { return "no_near_20s" }
     return nil
   }
+  public mutating func requestReplan() { nextReplanAt = 0 }
   public mutating func shouldReplan(now: Double, config: ToyInteractionConfig) -> Bool {
     guard now >= nextReplanAt else { return false }
     if nextReplanAt == 0 {
@@ -330,6 +336,7 @@ public struct ToyPursuitState: Sendable {
   }
   public mutating func resetChase() {
     startedAt = nil
+    pausedAt = nil
     outsideSince = nil
     lastNearAt = nil
     nextReplanAt = 0

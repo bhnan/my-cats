@@ -804,6 +804,7 @@ public final class ScriptEngine {
       }
     }
     if !(run.script.kind == .toy && [.chase, .strike, .repeat].contains(s.kind)),
+      !(run.script.id.hasPrefix("__food_") && s.kind == .chase),
       now - (n.start ?? now) > s.timeoutSec
     {
       return .failed("timeout \(s.kind.rawValue)")
@@ -986,7 +987,11 @@ public final class ScriptEngine {
         action = .play(
           capability: s.value ?? "", count: s.count, duration: duration, until: s.until)
       case .effect: action = .effect(s.value ?? "")
-      case .chase: action = .chase(s.value ?? "")
+      case .chase:
+        action = .chase(s.value ?? "")
+        if s.value?.hasPrefix("food:") == true {
+          log(now, actor.id, run.script.id, "move purpose=food")
+        }
       case .strike: action = .strike(s.value ?? "")
       case .consume:
         let id = s.value == "treat" ? actor.claimedFood?.id : s.value.flatMap(Int.init)

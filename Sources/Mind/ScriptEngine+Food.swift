@@ -50,12 +50,11 @@ extension ScriptEngine {
     if actor.capabilities.contains("sniff.air") {
       steps.append(.init(kind: .play, value: "sniff.air", count: 1))
     }
-    steps.append(.init(kind: .goto, point: target, timeoutSec: 240, gait: gait))
-    if let facing { steps.append(.init(kind: .face, value: facing.rawValue)) }
+    steps.append(.init(kind: .chase, value: "food:" + String(treat), timeoutSec: 240))
     if batBefore, actor.capabilities.contains("play.strike.forward"), let targetAfterBat {
       steps.append(.init(kind: .play, value: "play.strike.forward", count: 1))
       steps.append(.init(kind: .strike, value: "food:" + String(treat)))
-      steps.append(.init(kind: .goto, point: targetAfterBat, timeoutSec: 240, gait: gait))
+      steps.append(.init(kind: .chase, value: "food:" + String(treat), timeoutSec: 240))
     }
     steps.append(.init(kind: .play, value: "eat.in", count: 1))
     steps.append(.init(kind: .consume, value: String(treat), durationSec: duration))

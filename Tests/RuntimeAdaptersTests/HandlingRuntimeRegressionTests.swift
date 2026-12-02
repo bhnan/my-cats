@@ -506,3 +506,324 @@ func realCharacterRhythmParametersValidateAndRejectBadRanges() throws {
   #expect(decoded.value.personalityV2?["groom"] != nil)
   #expect(decoded.value.personalityV2?["sleep"] != nil)
 }
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"] != nil))
+@MainActor func claimedFoodWaitsWhileHeldAndUsesLatestPositionAfterDrop() throws {
+  let cat = try realCat("xiashu", pose: "front")
+  let root = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"]))
+  let food = try FoodRuntime(packageRoot: root.appendingPathComponent("food_treat.toy"))
+  _ = food.store.place(.init(x: 1200, y: 200), bounds: testArea)
+  _ = food.store.claim(1, actor: cat.package.id)
+  let engine = ScriptEngine(library: .init(scripts: [], issues: []), bounds: testArea, automatic: false)
+  var queue = [HostAction(command: .init(token: 1, actor: cat.package.id, action: .chase("food:1")))]
+  var hearts: [String: Double] = [:], zzz: [String: Double] = [:]
+  var errors: [String] = [], logs: [String] = []
+  let coordinator = ToyCoordinator()
+  var tick = 0
+  func advance() throws {
+    let now = Double(tick) / 24
+    _ = HostActionRunner.process(
+      queue: &queue, engine: engine, now: now, cats: [cat], toys: nil,
+      food: food, foodBounds: testArea, foodSlideSeconds: 0.25,
+      toyCoordinator: coordinator, petting: [], hearts: &hearts, zzz: &zzz,
+      trace: false, onRelocation: { _ in }, log: { logs.append($0) },
+      onActorError: { _, error in errors.append(String(describing: error)) })
+    _ = try cat.mover.tick()
+    tick += 1
+  }
+  for _ in 0..<24 * 30 {
+    try advance()
+    if cat.mover.foot.x > 540 { break }
+  }
+  #expect(cat.mover.isMoving)
+  let begin = food.store.beginDrag(1)
+  #expect(begin.previousOwner == cat.package.id)
+  let moved = food.store.drag(1, to: .init(x: 100, y: 200), bounds: testArea)
+  #expect(moved)
+  for _ in 0..<24 * 20 {
+    try advance()
+    if !cat.mover.isMoving { break }
+  }
+  #expect(!cat.mover.isMoving)
+  #expect(cat.mover.foot.x < 900)
+  #expect(food.store.treats.first?.owner == cat.package.id)
+  let stopped = cat.mover.foot
+  for _ in 0..<48 { try advance() }
+  #expect(cat.mover.foot == stopped)
+  #expect(!queue.isEmpty)
+  let dropped = food.store.drop(1)
+  #expect(dropped)
+  for _ in 0..<24 * 60 {
+    try advance()
+    if queue.isEmpty { break }
+  }
+  #expect(errors.isEmpty)
+  #expect(queue.isEmpty)
+  #expect(cat.mover.foot.x < 250)
+  #expect(logs.contains { $0.contains("N131 retarget") && $0.contains("food:1") })
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"] != nil))
+@MainActor func draggedBallWaitsUsingRealRuntime() throws {
+  let cat = try realCat("xiashu", pose: "front")
+  let root = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"]))
+  let toys = try ToyRuntime(root: root, bounds: testArea,
+    configURL: URL(fileURLWithPath: "Resources/config/toy-display.json"), log: { _ in })
+  try toys.rollBall(toward: cat)
+  let initial = try #require(toys.target("ball"))
+  let engine = ScriptEngine(library: .init(scripts: [], issues: []), bounds: testArea, automatic: false)
+  var queue = [HostAction(command: .init(token: 1, actor: cat.package.id, action: .chase("ball")))]
+  var hearts: [String: Double] = [:], zzz: [String: Double] = [:]
+  var errors: [String] = [], logs: [String] = []
+  let coordinator = ToyCoordinator()
+  var tick = 0
+  func advance() throws {
+    _ = HostActionRunner.process(queue: &queue, engine: engine, now: Double(tick) / 24,
+      cats: [cat], toys: toys, food: nil, foodBounds: nil, foodSlideSeconds: 0.25,
+      toyCoordinator: coordinator, petting: [], hearts: &hearts, zzz: &zzz,
+      trace: false, onRelocation: { _ in }, log: { logs.append($0) },
+      onActorError: { _, error in errors.append(String(describing: error)) })
+    _ = try cat.mover.tick(); tick += 1
+  }
+  for _ in 0..<24 * 5 { try advance(); if cat.mover.isMoving { break } }
+  #expect(cat.mover.isMoving, "ball pursuit did not start")
+  #expect(try toys.pointerDown(id: "toy.ball", point: initial.position, time: Double(tick) / 24))
+  let shifted = WorldPoint(x: 300, y: 275)
+  try toys.pointerMove(point: shifted, time: Double(tick) / 24 + 0.01)
+  for _ in 0..<24 * 8 { try advance(); if !cat.mover.isMoving { break } }
+  #expect(!cat.mover.isMoving)
+  let stopped = cat.mover.foot
+  for _ in 0..<24 { try advance() }
+  #expect(cat.mover.foot == stopped)
+  let time = Double(tick) / 24
+  try toys.pointerMove(point: shifted, time: time)
+  #expect(try toys.pointerUp(point: shifted, time: time + 0.2))
+  for _ in 0..<24 { try advance() }
+  #expect(cat.mover.foot == stopped, "released ball is still airborne")
+  #expect(errors.isEmpty, "\(errors)")
+  #expect(abs((try #require(toys.target("ball")).groundPosition?.x ?? 0) - shifted.x) < 1)
+  for _ in 0..<24 * 20 {
+    try toys.advanceForTest(elapsed: 1.0 / 24)
+    try advance()
+    if logs.contains(where: { $0.contains("N131 retarget") }) { break }
+  }
+  #expect(logs.contains { $0.contains("N131 retarget") && $0.contains("target=ball") },
+    "ball did not replan after landing")
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"] != nil))
+@MainActor func movedToyCancelsUnplayedStrikePreparation() throws {
+  let cat = try realCat("xiashu", pose: "front")
+  let root = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"]))
+  let toys = try ToyRuntime(root: root, bounds: testArea,
+    configURL: URL(fileURLWithPath: "Resources/config/toy-display.json"), log: { _ in })
+  try toys.rollBall(toward: cat)
+  let target = try #require(toys.target("ball").map { $0.groundPosition ?? $0.position })
+  let coordinator = ToyCoordinator()
+  coordinator.queuedShotTargets[cat.package.id] = .init(x: target.x - 150, y: target.y)
+  coordinator.queuedShotGoals[cat.package.id] = .init(x: target.x - 220, y: target.y)
+  let engine = ScriptEngine(library: .init(scripts: [], issues: []), bounds: testArea, automatic: false)
+  var queue = [HostAction(command: .init(token: 42, actor: cat.package.id, action: .strike("ball")))]
+  var hearts: [String: Double] = [:], zzz: [String: Double] = [:]
+  var errors: [String] = [], logs: [String] = []
+  _ = HostActionRunner.process(queue: &queue, engine: engine, now: 1, cats: [cat], toys: toys,
+    food: nil, foodBounds: nil, foodSlideSeconds: 0.25, toyCoordinator: coordinator,
+    petting: [], hearts: &hearts, zzz: &zzz, trace: false, onRelocation: { _ in },
+    log: { logs.append($0) }, onActorError: { _, error in errors.append(String(describing: error)) })
+  #expect(errors.isEmpty)
+  #expect(queue.count == 1)
+  #expect(queue.first?.command.action == .chase("ball"))
+  #expect(logs.contains { $0.contains("strike preparation cancelled") })
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"] != nil))
+@MainActor func movedWandReplansUsingRealRopeAndBody() throws {
+  let cat = try realCat("xiashu", pose: "front")
+  let root = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"]))
+  let toys = try ToyRuntime(root: root, bounds: testArea,
+    configURL: URL(fileURLWithPath: "Resources/config/toy-display.json"), log: { _ in })
+  let originalMouse = WorldPoint(x: 650, y: 300)
+  try toys.takeWand(mouse: originalMouse)
+  for _ in 0..<72 { try toys.advanceForTest(elapsed: 1.0 / 24, mouse: originalMouse) }
+  let firstLure = try #require(toys.target("lure"))
+  let engine = ScriptEngine(library: .init(scripts: [], issues: []), bounds: testArea, automatic: false)
+  var queue = [HostAction(command: .init(token: 1, actor: cat.package.id, action: .chase("lure")))]
+  var hearts: [String: Double] = [:], zzz: [String: Double] = [:]
+  var errors: [String] = [], logs: [String] = []
+  let coordinator = ToyCoordinator()
+  var tick = 0
+  func advance(mouse: WorldPoint) throws {
+    try toys.advanceForTest(elapsed: 1.0 / 24, mouse: mouse)
+    _ = HostActionRunner.process(queue: &queue, engine: engine, now: Double(tick) / 24,
+      cats: [cat], toys: toys, food: nil, foodBounds: nil, foodSlideSeconds: 0.25,
+      toyCoordinator: coordinator, petting: [], hearts: &hearts, zzz: &zzz,
+      trace: false, onRelocation: { _ in }, log: { logs.append($0) },
+      onActorError: { _, error in errors.append(String(describing: error)) })
+    _ = try cat.mover.tick(); tick += 1
+  }
+  for _ in 0..<24 * 8 { try advance(mouse: originalMouse); if cat.mover.isMoving { break } }
+  #expect(cat.mover.isMoving, "lure \(firstLure.position) did not start pursuit")
+  let shifted = WorldPoint(x: 150, y: 300)
+  for _ in 0..<24 * 15 {
+    try advance(mouse: shifted)
+    if logs.contains(where: { $0.contains("N131 retarget") }) { break }
+  }
+  #expect(errors.isEmpty, "\(errors)")
+  #expect(logs.contains { $0.contains("N131 retarget") && $0.contains("target=lure") },
+    "no fresh lure goal: \(logs.suffix(8))")
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"] != nil))
+@MainActor func draggedFoodBeforeEatRestartsPursuit() throws {
+  let cat = try realCat("xiashu", pose: "front")
+  let root = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"]))
+  let food = try FoodRuntime(packageRoot: root.appendingPathComponent("food_treat.toy"))
+  _ = food.store.place(.init(x: 700, y: 200), bounds: testArea)
+  _ = food.store.claim(1, actor: cat.package.id)
+  _ = food.store.beginDrag(1)
+  _ = food.store.drag(1, to: .init(x: 1200, y: 200), bounds: testArea)
+  let engine = ScriptEngine(library: .init(scripts: [], issues: []), bounds: testArea, automatic: false)
+  var queue = [HostAction(command: .init(token: 42, actor: cat.package.id,
+    action: .play(capability: "eat.in", count: 1, duration: nil, until: nil)))]
+  var hearts: [String: Double] = [:], zzz: [String: Double] = [:]
+  var errors: [String] = [], logs: [String] = []
+  _ = HostActionRunner.process(queue: &queue, engine: engine, now: 1, cats: [cat], toys: nil,
+    food: food, foodBounds: testArea, foodSlideSeconds: 0.25, toyCoordinator: ToyCoordinator(),
+    petting: [], hearts: &hearts, zzz: &zzz, trace: false, onRelocation: { _ in },
+    log: { logs.append($0) }, onActorError: { _, error in errors.append(String(describing: error)) })
+  #expect(errors.isEmpty)
+  #expect(queue.first?.command.action == .chase("food:1"))
+  #expect(food.store.treats.first?.owner == cat.package.id)
+  #expect(logs.contains { $0.contains("food preparation cancelled") })
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"] != nil))
+@MainActor func sameDirectionLureReplansAtLoopWithoutSitting() throws {
+  let cat = try realCat("xiashu", pose: "front")
+  let root = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"]))
+  let toys = try ToyRuntime(root: root, bounds: testArea,
+    configURL: URL(fileURLWithPath: "Resources/config/toy-display.json"), log: { _ in })
+  let initial = WorldPoint(x: 850, y: 300)
+  try toys.takeWand(mouse: initial)
+  for _ in 0..<72 { try toys.advanceForTest(elapsed: 1.0 / 24, mouse: initial) }
+  let engine = ScriptEngine(library: .init(scripts: [], issues: []), bounds: testArea, automatic: false)
+  var queue = [HostAction(command: .init(token: 1, actor: cat.package.id, action: .chase("lure")))]
+  var hearts: [String: Double] = [:], zzz: [String: Double] = [:]
+  var errors: [String] = [], logs: [String] = [], frames: [String] = []
+  let coordinator = ToyCoordinator(); var tick = 0
+  func advance(_ mouse: WorldPoint, collect: Bool = false) throws {
+    try toys.advanceForTest(elapsed: 1.0 / 24, mouse: mouse)
+    _ = HostActionRunner.process(queue: &queue, engine: engine, now: Double(tick) / 24,
+      cats: [cat], toys: toys, food: nil, foodBounds: nil, foodSlideSeconds: 0.25,
+      toyCoordinator: coordinator, petting: [], hearts: &hearts, zzz: &zzz,
+      trace: false, onRelocation: { _ in }, log: { logs.append($0) },
+      onActorError: { _, error in errors.append(String(describing: error)) })
+    let frame = try cat.mover.tick()
+    if collect, let frame { frames.append(frame.current.clip) }
+    tick += 1
+  }
+  for _ in 0..<24 * 12 {
+    try advance(initial)
+    if cat.mover.scheduler.activeClip == "walk", cat.mover.scheduler.frameIndex > 5 { break }
+  }
+  #expect(cat.mover.isMoving)
+  let moved = WorldPoint(x: 1050, y: 300)
+  for _ in 0..<24 * 8 {
+    try advance(moved, collect: true)
+    if logs.contains(where: { $0.contains("mode=same_direction") }) { break }
+  }
+  #expect(errors.isEmpty, "\(errors)")
+  #expect(logs.contains { $0.contains("target=lure") && $0.contains("mode=same_direction") }, "\(logs.suffix(8))")
+  #expect(!frames.contains("sit_down") && !frames.contains("stand_up"), "\(frames)")
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"] != nil))
+@MainActor func heldTargetStopsInGaitPoseAndResumesWithoutSitOrStand() throws {
+  for name in ["xiashu", "xiaodongxi"] {
+    for gait in ["walk", "run"] {
+      let cat = try realCat(name, pose: "front")
+      try cat.mover.updateGeometry(
+        displayScale: cat.scale, bounds: .init(minX: 0, minY: 0, maxX: 5000, maxY: 800))
+      try cat.mover.move(to: .init(x: 4500, y: 200), gait: gait)
+      for _ in 0..<24 * 12 {
+        _ = try cat.mover.tick()
+        if cat.mover.scheduler.activeClip == gait && cat.mover.scheduler.frameIndex > 5 { break }
+      }
+      #expect(cat.mover.scheduler.activeClip == gait)
+      try cat.mover.stopForHeldTarget()
+      var frames: [String] = []
+      for _ in 0..<24 * 12 {
+        if let frame = try cat.mover.tick() { frames.append(frame.current.clip) }
+        if !cat.mover.isMoving { break }
+      }
+      #expect(!cat.mover.isMoving, "\(name) \(gait)")
+      let stoppedAt = cat.mover.foot.x
+      try cat.mover.move(to: .init(x: 4500, y: 200), gait: gait)
+      for _ in 0..<24 * 12 {
+        if let frame = try cat.mover.tick() { frames.append(frame.current.clip) }
+        if cat.mover.foot.x > stoppedAt + 5 { break }
+      }
+      #expect(cat.mover.foot.x > stoppedAt + 5)
+      #expect(!frames.contains("sit_down") && !frames.contains("stand_up"), "\(name) \(gait): \(frames)")
+    }
+  }
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"] != nil))
+@MainActor func pickupDuringNaturalGaitOutroCancelsPendingSit() throws {
+  for name in ["xiashu", "xiaodongxi"] {
+    let cat = try realCat(name, pose: "front")
+    try cat.mover.move(to: .init(x: 900, y: 200), gait: "walk")
+    var reachedOutro = false
+    for _ in 0..<24 * 30 {
+      _ = try cat.mover.tick()
+      if cat.mover.scheduler.activeClip == "walk",
+        let clip = cat.package.clips.first(where: { $0.id == "walk" }),
+        clip.segments[cat.mover.scheduler.segmentIndex].name == "outro" {
+        reachedOutro = true; break
+      }
+    }
+    #expect(reachedOutro, "\(name)")
+    try cat.mover.stopForHeldTarget()
+    var frames: [String] = []
+    for _ in 0..<24 * 12 {
+      if let frame = try cat.mover.tick() { frames.append(frame.current.clip) }
+      if !cat.mover.isMoving { break }
+    }
+    let stopped = cat.mover.foot.x
+    try cat.mover.move(to: .init(x: min(1300, stopped + 300), y: 200), gait: "walk")
+    for _ in 0..<24 * 12 {
+      if let frame = try cat.mover.tick() { frames.append(frame.current.clip) }
+      if cat.mover.foot.x > stopped + 5 { break }
+    }
+    #expect(cat.mover.foot.x > stopped + 5, "\(name)")
+    #expect(!frames.contains("sit_down") && !frames.contains("stand_up"), "\(name): \(frames)")
+  }
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"] != nil))
+@MainActor func changedTargetCancelsScheduledGaitExitBeforeBoundary() throws {
+  let cat = try realCat("xiashu", pose: "front")
+  try cat.mover.move(to: .init(x: 750, y: 200), gait: "walk")
+  for _ in 0..<24 * 15 {
+    _ = try cat.mover.tick()
+    if cat.mover.scheduler.activeClip == "walk", cat.mover.scheduler.frameIndex == 1 { break }
+  }
+  #expect(cat.mover.scheduler.activeClip == "walk")
+  try cat.mover.deferPursuitReplan()
+  var clips: [String] = []
+  var boundary = false
+  for _ in 0..<24 * 10 {
+    if cat.mover.isGaitLoopBoundary { boundary = true; break }
+    if let frame = try cat.mover.tick() { clips.append(frame.current.clip) }
+  }
+  #expect(boundary)
+  try cat.mover.retarget(to: .init(x: 1250, y: 200))
+  let start = cat.mover.foot.x
+  for _ in 0..<24 * 8 {
+    if let frame = try cat.mover.tick() { clips.append(frame.current.clip) }
+    if cat.mover.foot.x > start + 20 { break }
+  }
+  #expect(cat.mover.foot.x > start + 20)
+  #expect(!clips.contains("sit_down") && !clips.contains("stand_up"), "\(clips)")
+}

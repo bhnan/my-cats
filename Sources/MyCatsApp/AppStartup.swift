@@ -384,6 +384,17 @@ import Stage
       if toys?.ballOut == true, let id = DisplaySelector.id(screen) {
         displayMembership.assign("toy.ball", to: id)
       }
+      #if MYCATS_TEST_DRIVER
+        if args.contains("--debug"), let i = args.firstIndex(of: "--test-ball-position"),
+          i + 2 < args.count, let x = Double(args[i + 1]), let y = Double(args[i + 2]),
+          let toys, let current = toys.target("ball") {
+          let point = WorldPoint(x: x, y: y + 3 * toys.displayConfig.ballRadiusPoints)
+          _ = try toys.pointerDown(id: "toy.ball", point: current.position, time: 0)
+          try toys.pointerMove(point: point, time: 1)
+          _ = try toys.pointerUp(point: point, time: 2)
+          log("TEST ball staged ground=(\(x),\(y))")
+        }
+      #endif
     }
     if args.contains("--test-wand") {
       let p = NSEvent.mouseLocation

@@ -455,7 +455,7 @@ private func simulate(_ level: ActivityLevel, seconds: Double = 1800, seed: UInt
   let target = WorldPoint(x: 200, y: 50)
   #expect(engine.requestFood(actor: a, treat: 7, target: target, gait: "run", duration: 2, at: 0))
   let first = engine.tick(at: 0, actors: [a])
-  #expect(first.count == 1 && first[0].action == .goWithGait(target, "run"))
+  #expect(first.count == 1 && first[0].action == .chase("food:7"))
   #expect(engine.history.contains { $0.actor == "cat" && $0.event == "move purpose=food" })
   engine.deliver([.init(token: first[0].token, success: true)])
   let intro = engine.tick(at: 1, actors: [a])
@@ -507,9 +507,9 @@ private func simulate(_ level: ActivityLevel, seconds: Double = 1800, seed: UInt
       actor: a, treat: 7, target: first, gait: "walk", facing: .right, duration: 3, batBefore: true,
       targetAfterBat: after, at: 0))
   let expected: [MindAction] = [
-    .goWithGait(first, "walk"), .face("right"),
+    .chase("food:7"),
     .play(capability: "play.strike.forward", count: 1, duration: nil, until: nil),
-    .strike("food:7"), .goWithGait(after, "walk"),
+    .strike("food:7"), .chase("food:7"),
     .play(capability: "eat.in", count: 1, duration: nil, until: nil),
     .consume(treat: 7, duration: 3),
     .play(capability: "eat.out", count: 1, duration: nil, until: nil),
@@ -697,4 +697,18 @@ private func simulate(_ level: ActivityLevel, seconds: Double = 1800, seed: UInt
   e.finishSocialSleepIfDue(actor: "cat", now: 100)
   #expect(e.sleepDeadline["cat"] == nil)
   #expect(e.nextSleep["cat"] == 2500)
+}
+
+@Test func claimedFoodChaseDoesNotTimeoutAfterFourMinutes() {
+  let bounds = WorldRect(minX: 0, minY: 0, maxX: 1000, maxY: 600)
+  let engine = ScriptEngine(library: .init(scripts: [], issues: []), bounds: bounds, automatic: false)
+  let actor = MindActor(id: "cat", capabilities: ["eat.in", "eat.loop", "eat.out"],
+    foot: .init(x: 50, y: 50), bodyLength: 100)
+  #expect(engine.requestFood(actor: actor, treat: 7, target: .init(x: 200, y: 50),
+    gait: "run", duration: 2, at: 0))
+  let commands = engine.tick(at: 0, actors: [actor])
+  #expect(commands.first?.action == .chase("food:7"))
+  _ = engine.tick(at: 300, actors: [actor])
+  #expect(!engine.history.contains { $0.script == "__food_cat" && $0.event.contains("timeout") })
+  #expect(engine.reservations["cat"] == "__food_cat")
 }

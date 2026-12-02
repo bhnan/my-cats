@@ -153,9 +153,7 @@ import Stage
       guard result.started else { log("N4 treat drag rejected id=\(treatID) reason=eating"); return }
       draggedPlacedTreat = (treatID, .init(x: treat.ground.x - point.x, y: treat.ground.y - point.y))
       if let actor = result.previousOwner {
-        engine?.cancelFood(actor: actor, at: time - engineStart, reason: "treat picked up")
-        log("N4 treat drag unclaimed id=\(treatID) actor=\(actor)")
-        pumpEngine()
+        log("N4 treat drag retained id=\(treatID) actor=\(actor)")
       }
       log("N4 placed treat drag started id=\(treatID)")
       requestRedraw("food_change")
@@ -758,7 +756,8 @@ import Stage
       now: ProcessInfo.processInfo.systemUptime - engineStart,
       cats: cats, toys: toys, food: food, foodBounds: stage?.available,
       foodBoundsForActor: { [weak self] actor in self?.availableForActor(actor) },
-      foodSlideSeconds: foodBehavior.slideDurationSeconds, toyCoordinator: toyCoordinator,
+      foodSlideSeconds: foodBehavior.slideDurationSeconds,
+      foodApproachOffsetBodies: foodBehavior.approachOffsetBodies, toyCoordinator: toyCoordinator,
       visibleActors: { [weak self] actor in
         guard let self else { return [] }
         return Set(

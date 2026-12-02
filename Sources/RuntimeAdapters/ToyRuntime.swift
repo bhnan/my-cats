@@ -116,6 +116,19 @@ public struct ToyTarget {
   /// Count logical 60 Hz steps; each rope step has sixteen Box2D substeps.
   public private(set) var ropePhysicsSteps = 0, groundPhysicsSteps = 0, groundSimulationSteps = 0
   public var isDraggingBall: Bool { drag != nil }
+  #if DEBUG
+    /// Advance the same physics worlds in isolated integration tests without
+    /// creating an AppKit window or disturbing the user's desktop.
+    func advanceForTest(elapsed: Double, mouse: WorldPoint? = nil) throws {
+      if wandOut, let mouse {
+        let tip = wandTip(mouse)
+        try world.moveRopeAnchor(ropeID, to: tip)
+        lastWandTip = tip
+      }
+      world.advance(elapsed: elapsed)
+      try ground?.advance(elapsed: elapsed)
+    }
+  #endif
   let ballID = "toy.ball", lureID = "toy.lure", ropeID = "toy.rope"
   private var targetFailures: Set<String> = []
   private let log: (String) -> Void
@@ -264,6 +277,9 @@ public struct ToyTarget {
   public func pointerDown(id: String, point: WorldPoint, time: Double) throws -> Bool {
     guard id == ballID, ballOut else { return false }
     try ground?.beginDrag()
+    #if MYCATS_TEST_DRIVER
+      log("N131 ball drag started point=\(point)")
+    #endif
     toyVisualDirty = true
     var t = DragVelocity()
     t.record(time: time, point: point)

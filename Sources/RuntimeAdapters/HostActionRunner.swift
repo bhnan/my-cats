@@ -7,13 +7,20 @@ import Stage
 
 /// Translates Mind actions to Body and Stage adapter calls and returns feedback.
 public struct HostAction {
-  public let command: MindCommand
+  public var command: MindCommand
   var started = false, seen = false, retreating = false, stopForStrike = false
   public var hasStarted: Bool { started }
   var startedAt = 0.0, loops = 0
   var groomingLoops: Int?
   var lastChaseReplan = -Double.infinity
   var cachedToyPlan: ToyPlan?
+  var targetGate = MovingTargetGate()
+  var waitingForBallLanding = false
+  var previousGoal: WorldPoint?
+  var logRetarget = false
+  var resumeStrike: MindCommand?
+  var stopRequestedAt: Double?
+  var stopElapsed: Double?
   public let isSocial: Bool
   var lastFrame: Int?, clip: String?
   var foodSlideFrom: WorldPoint?, foodSlideTo: WorldPoint?
@@ -39,7 +46,8 @@ public struct HostAction {
     queue: inout [HostAction], engine: ScriptEngine?, now: Double,
     cats: [CharacterPresentationAdapter], toys: ToyRuntime?, food: FoodRuntime?,
     foodBounds: WorldRect?, foodBoundsForActor: ((String) -> WorldRect?)? = nil,
-    foodSlideSeconds: Double, toyCoordinator: ToyCoordinator,
+    foodSlideSeconds: Double, foodApproachOffsetBodies: Double = 0.3,
+    toyCoordinator: ToyCoordinator,
     visibleActors: ((String) -> Set<String>)? = nil,
     toyVisible: ((String, String) -> Bool)? = nil,
     petting: Set<String>, hearts: inout [String: Double], zzz: inout [String: Double],
@@ -86,7 +94,11 @@ public struct HostAction {
       var done = false
       var success = true
       do {
-        if !item.started && !cat.mover.isMoving {
+        let dynamicChase: Bool
+        if case .chase(let name) = command.action {
+          dynamicChase = !name.hasPrefix("actor:")
+        } else { dynamicChase = false }
+        if !item.started && (!cat.mover.isMoving || dynamicChase) {
           switch command.action {
           case .go(let target):
             let b = cat.bounds
@@ -167,6 +179,23 @@ public struct HostAction {
               done = true
               break
             }
+            if capability == "eat.in", let food,
+              let treat = food.store.treats.first(where: { $0.owner == command.actor }) {
+              let length = cat.package.body.length * cat.scale
+              let approach = FoodApproach(
+                foot: cat.mover.foot, bodyLength: length, ground: treat.ground,
+                bounds: cat.bounds, offsetBodies: foodApproachOffsetBodies)
+              if treat.beingDragged || hypot(
+                approach.target.x - cat.mover.foot.x, approach.target.y - cat.mover.foot.y
+              ) > 0.5 * length {
+                item.resumeStrike = command
+                item.command = MindCommand(
+                  token: command.token, actor: command.actor, action: .chase("food:\(treat.id)"))
+                item.targetGate = MovingTargetGate()
+                log("N131 food preparation cancelled actor=\(command.actor) treat=\(treat.id)")
+                break
+              }
+            }
             let candidates = cat.package.clips.filter { $0.capabilities.contains(capability) }
             guard
               let clip = candidates.first(where: { $0.fromPose == cat.mover.scheduler.pose })
@@ -219,6 +248,10 @@ public struct HostAction {
           case .chase, .strike:
             item.started = true
             item.startedAt = now
+            if dynamicChase && cat.mover.isMoving {
+              item.targetGate.requestStop()
+              try cat.mover.stop()
+            }
           case .effect, .cancel, .cancelPreservingPose: done = true
           }
         }
@@ -314,6 +347,77 @@ public struct HostAction {
               break
             }
             done = t >= 1
+          case .chase(let name) where name.hasPrefix("food:"):
+            guard let food, let id = Int(name.dropFirst("food:".count)),
+              let treat = food.store.treats.first(where: { $0.id == id && $0.owner == command.actor })
+            else { done = true; success = false; break }
+            let length = cat.package.body.length * cat.scale
+            let params = FoodParameters.fromPersonality(cat.package.personalityV2 ?? [:])
+            let decision = item.targetGate.update(
+              now: now, position: treat.ground, held: treat.beingDragged,
+              moving: cat.mover.isMoving, boundary: cat.mover.isGaitLoopBoundary)
+            if decision == .stop {
+              item.stopRequestedAt = now
+              item.stopElapsed = nil
+              item.previousGoal = cat.mover.plannedRoute.last
+              item.logRetarget = true
+              try cat.mover.stopForHeldTarget()
+              break
+            }
+            if decision == .wait {
+              if item.targetGate.hasPendingChange && !treat.beingDragged {
+                try cat.mover.deferPursuitReplan()
+              }
+              if !cat.mover.isMoving, item.stopElapsed == nil, let start = item.stopRequestedAt {
+                item.stopElapsed = max(0, now - start)
+              }
+              break
+            }
+            if decision == .restart, item.previousGoal != nil { item.logRetarget = true }
+            let approach = FoodApproach(
+              foot: cat.mover.foot, bodyLength: length, ground: treat.ground,
+              bounds: cat.bounds, offsetBodies: foodApproachOffsetBodies)
+            if decision == .replan {
+              let old = cat.mover.plannedRoute.last
+              let new = approach.target
+              let dx = new.x - cat.mover.foot.x
+              let forward = abs(dx) < 1 || (dx > 0) == (cat.mover.facing == .right)
+              if forward {
+                try cat.mover.retarget(to: new)
+                item.previousGoal = new
+                if let old, hypot(new.x - old.x, new.y - old.y) >= 0.5 * length {
+                  log("N131 retarget actor=\(command.actor) target=food:\(id) old=\(old) new=\(new) mode=same_direction")
+                }
+              } else {
+                item.previousGoal = old
+                item.logRetarget = true
+                item.stopRequestedAt = now
+                item.targetGate.requestStop()
+                try cat.mover.stop()
+                break
+              }
+            }
+            if decision == .restart || (!cat.mover.isMoving && item.previousGoal == nil) {
+              let newGoal = approach.target
+              if item.logRetarget, let old = item.previousGoal,
+                hypot(newGoal.x - old.x, newGoal.y - old.y) >= 0.5 * length {
+                let elapsed = item.stopElapsed ?? item.stopRequestedAt.map { max(0, now - $0) } ?? 0
+                log("N131 retarget actor=\(command.actor) target=food:\(id) old=\(old) new=\(newGoal) stopSec=\(elapsed)")
+              }
+              item.logRetarget = false
+              item.stopRequestedAt = nil
+              item.stopElapsed = nil
+              item.previousGoal = newGoal
+              if hypot(newGoal.x - cat.mover.foot.x, newGoal.y - cat.mover.foot.y) > 1 {
+                let gait = cat.package.clips.contains { $0.capabilities.contains("move." + params.preferredGait) }
+                  ? params.preferredGait : "walk"
+                try cat.mover.move(to: newGoal, gait: gait)
+              }
+            }
+            if !cat.mover.isMoving {
+              if cat.mover.facing != approach.facing { try cat.mover.face(approach.facing) }
+              else { done = true }
+            }
           case .chase(let name) where name.hasPrefix("actor:"):
             let targetID = String(name.dropFirst("actor:".count))
             guard let target = cats.first(where: { $0.package.id == targetID }) else {
@@ -355,12 +459,115 @@ public struct HostAction {
               position: target.position, velocity: target.velocity, radius: target.radius,
               gravity: target.gravity, groundPosition: target.groundPosition,
               height: target.height, verticalVelocity: target.verticalVelocity)
+            let targetPosition = target.groundPosition ?? target.position
+            if name == "ball" && toys.isDraggingBall { item.waitingForBallLanding = true }
+            if name == "ball" && !toys.isDraggingBall && target.height <= 0.01 {
+              item.waitingForBallLanding = false
+            }
+            let decision = item.targetGate.update(
+              now: now, position: targetPosition,
+              held: name == "ball" && (toys.isDraggingBall || item.waitingForBallLanding),
+              moving: cat.mover.isMoving, boundary: cat.mover.isGaitLoopBoundary,
+              forceCheck: item.stopForStrike)
+            if decision == .stop {
+              item.stopRequestedAt = now
+              item.stopElapsed = nil
+              item.previousGoal = cat.mover.plannedRoute.last
+                ?? item.cachedToyPlan?.idealFootX.map {
+                  WorldPoint(x: $0, y: item.cachedToyPlan?.targetFootY ?? cat.mover.foot.y)
+                }
+              item.logRetarget = true
+              item.stopForStrike = false
+              if name == "ball" && (toys.isDraggingBall || item.waitingForBallLanding) {
+                toyCoordinator.pausePursuit(actor: command.actor, now: now)
+              }
+              toyCoordinator.prepareRetarget(actor: command.actor)
+              try cat.mover.stopForHeldTarget()
+              break
+            }
+            if decision == .wait {
+              if item.targetGate.hasPendingChange && !(name == "ball" && toys.isDraggingBall) {
+                try cat.mover.deferPursuitReplan()
+              }
+              if !cat.mover.isMoving, item.stopElapsed == nil, let start = item.stopRequestedAt {
+                item.stopElapsed = max(0, now - start)
+              }
+              if name == "ball" && (toys.isDraggingBall || item.waitingForBallLanding) {
+                toyCoordinator.pausePursuit(actor: command.actor, now: now)
+              } else if let expired = toyCoordinator.observeWhileWaiting(
+                now: now, name: name, target: targetSnapshot, actor: cat,
+                plan: item.cachedToyPlan, config: toys.interaction) {
+                log("M6 chase give up actor=\(command.actor) toy=\(name) reason=\(expired.reason) distanceBodies=\(expired.distance)")
+                toyCoordinator.prepareRetarget(actor: command.actor)
+                done = true
+                success = false
+              }
+              break
+            }
+            if decision == .replan {
+              let old = cat.mover.plannedRoute.last
+                ?? item.cachedToyPlan?.idealFootX.map {
+                  WorldPoint(x: $0, y: item.cachedToyPlan?.targetFootY ?? cat.mover.foot.y)
+                }
+              let plan = toyCoordinator.plan(
+                actorID: command.actor, actor: cat, package: cat.package,
+                isMoving: true,
+                others: cats.filter { visibleActors?(command.actor).contains($0.package.id) ?? true },
+                target: targetSnapshot, config: toys.interaction, suspended: name == "lure")
+              let goal = plan.idealFootX.map {
+                WorldPoint(x: $0, y: plan.targetFootY ?? cat.mover.foot.y)
+              }
+              let dx = goal.map { $0.x - cat.mover.foot.x }
+              let forward = dx.map { abs($0) < 1 || ($0 > 0) == (cat.mover.facing == .right) } ?? false
+              if forward, let goal {
+                try cat.mover.retarget(to: goal)
+                item.cachedToyPlan = plan
+                item.stopForStrike = false
+                toyCoordinator.prepareRetarget(actor: command.actor)
+                let length = cat.package.body.length * cat.scale
+                if let old, hypot(goal.x - old.x, goal.y - old.y) >= 0.5 * length {
+                  log("N131 retarget actor=\(command.actor) target=\(name) old=\(old) new=\(goal) mode=same_direction")
+                }
+              } else {
+                item.previousGoal = old
+                item.logRetarget = true
+                item.stopRequestedAt = now
+                item.stopElapsed = nil
+                item.stopForStrike = false
+                toyCoordinator.prepareRetarget(actor: command.actor)
+                item.targetGate.requestStop()
+                try cat.mover.stop()
+                break
+              }
+            }
+            if decision == .restart {
+              if !item.logRetarget, let x = item.cachedToyPlan?.idealFootX {
+                item.previousGoal = WorldPoint(
+                  x: x, y: item.cachedToyPlan?.targetFootY ?? cat.mover.foot.y)
+                item.logRetarget = true
+              }
+              item.stopForStrike = false
+              item.cachedToyPlan = nil
+              toyCoordinator.prepareRetarget(actor: command.actor)
+            }
             let (outcome, plan) = try toyCoordinator.chase(
               now: now, name: name, target: targetSnapshot, actor: cat, package: cat.package,
               others: cats.filter { visibleActors?(command.actor).contains($0.package.id) ?? true },
               config: toys.interaction, previousPlan: item.cachedToyPlan,
               stoppingForStrike: item.stopForStrike, random: Double.random(in: 0..<1))
             item.cachedToyPlan = plan
+            if decision == .restart, item.logRetarget, let old = item.previousGoal,
+              let x = plan?.idealFootX {
+              let newGoal = WorldPoint(x: x, y: plan?.targetFootY ?? cat.mover.foot.y)
+              let length = cat.package.body.length * cat.scale
+              if hypot(newGoal.x - old.x, newGoal.y - old.y) >= 0.5 * length {
+                let elapsed = item.stopElapsed ?? item.stopRequestedAt.map { max(0, now - $0) } ?? 0
+                log("N131 retarget actor=\(command.actor) target=\(name) old=\(old) new=\(newGoal) stopSec=\(elapsed)")
+              }
+              item.logRetarget = false
+              item.stopRequestedAt = nil
+              item.stopElapsed = nil
+            }
             let didReplan: Bool
             switch outcome {
             case .waiting(let replanned), .stoppedForStrike(let replanned, _):
@@ -431,6 +638,28 @@ public struct HostAction {
               success = false
               break
             }
+            let targetPosition = target.groundPosition ?? target.position
+            let attackHasStarted = item.seen || (item.clip != nil && cat.mover.scheduler.activeClip == item.clip)
+            if !item.retreating, !attackHasStarted,
+              let prior = toyCoordinator.queuedShotTargets[command.actor],
+              (hypot(targetPosition.x - prior.x, targetPosition.y - prior.y) > 1
+                || (name == "ball" && toys.isDraggingBall)) {
+              item.previousGoal = toyCoordinator.queuedShotGoals[command.actor]
+              item.logRetarget = item.previousGoal != nil
+              toyCoordinator.prepareRetarget(actor: command.actor)
+              toys.endAttack(actor: command.actor)
+              try cat.mover.stop()
+              item.resumeStrike = command
+              item.command = MindCommand(token: command.token, actor: command.actor, action: .chase(name))
+              item.started = false
+              item.seen = false
+              item.clip = nil
+              item.stopForStrike = false
+              item.targetGate = MovingTargetGate()
+              item.targetGate.requestStop()
+              log("N131 strike preparation cancelled actor=\(command.actor) target=\(name)")
+              break
+            }
             if item.retreating {
               if !cat.mover.isMoving {
                 toyCoordinator.finishRetreat(actor: cat.package.id)
@@ -484,6 +713,14 @@ public struct HostAction {
         onActorError(command.actor, error)
         done = true
         success = false
+      }
+      if done, success, let strike = item.resumeStrike {
+        item.command = strike
+        item.resumeStrike = nil
+        item.started = false
+        item.seen = false
+        item.clip = nil
+        done = false
       }
       if done {
         if case .play(let capability, _, _, _) = command.action, capability == "react.tap", success,

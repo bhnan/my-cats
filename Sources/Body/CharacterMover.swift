@@ -38,6 +38,15 @@ public struct CharacterMover {
   private var pendingRetarget: WorldPoint?
   private var phase: Phase = .idle
   public var isMoving: Bool { phase != .idle || jumpRun != nil }
+  /// Host replanning runs before each tick, so this is the safe point at which
+  /// the previous loop has ended and the next one has not yet started.
+  public var isGaitLoopBoundary: Bool {
+    guard phase == .walking, scheduler.activeClip == movementClipID,
+      let clip = character.clips.first(where: { $0.id == movementClipID }),
+      clip.segments.indices.contains(scheduler.segmentIndex)
+    else { return false }
+    return clip.segments[scheduler.segmentIndex].name == "loop" && scheduler.frameIndex == 0
+  }
   public var plannedRoute: [WorldPoint] { waypoints }
   public init(
     character: CharacterPackage, pose: String, foot: WorldPoint, facing: Facing,
@@ -261,6 +270,34 @@ public struct CharacterMover {
     cancelAfterRest = isMoving
     try scheduler.request("idle")
     if isMoving { phase = .stopping }
+  }
+  /// A held object pauses pursuit in the gait's authored exit pose. A later
+  /// same-direction release can resume without sitting and standing again.
+  public mutating func stopForHeldTarget() throws {
+    guard (phase == .walking || phase == .stopping), scheduler.activeClip == movementClipID,
+      character.clips.contains(where: { $0.id == movementClipID && $0.type == .gait })
+    else { try stop(); return }
+    pendingRetarget = nil
+    cancelAfterRest = true
+    try scheduler.finishGaitAtPose()
+    finishingAtGaitPose = true
+    phase = .stopping
+  }
+  /// Keep a pursuit's current gait alive until its loop boundary even if its
+  /// old destination already caused an exit to be scheduled.
+  public mutating func deferPursuitReplan() throws {
+    guard phase == .stopping, scheduler.activeClip == movementClipID,
+      let clip = character.clips.first(where: { $0.id == movementClipID && $0.type == .gait }),
+      clip.segments.indices.contains(scheduler.segmentIndex)
+    else { return }
+    if clip.segments[scheduler.segmentIndex].name == "loop" {
+      try scheduler.continueGaitLoop()
+      finishingAtGaitPose = false
+      cancelAfterRest = false
+      phase = .walking
+    } else if clip.segments[scheduler.segmentIndex].name == "outro" {
+      try stopForHeldTarget()
+    }
   }
   public mutating func face(_ direction: Facing) throws {
     guard !isMoving else { throw BodyError.invalidRoute }

@@ -60,3 +60,12 @@ import Testing
   let restored = try JSONDecoder().decode(AppPreferences.self, from: JSONEncoder().encode(p))
   #expect(!restored.showQuickActions)
 }
+
+@Test func legacyPreferencesDefaultToInterestBubblesAndPersistOptOut() throws {
+  let old = Data(#"{"size":"medium","activity":"low","foldersEnabled":true,"visible":{},"displayNames":{}}"#.utf8)
+  var preferences = try JSONDecoder().decode(AppPreferences.self, from: old)
+  #expect(preferences.showInterestBubbles)
+  preferences.interestBubblesEnabled = false
+  let restored = try JSONDecoder().decode(AppPreferences.self, from: JSONEncoder().encode(preferences))
+  #expect(!restored.showInterestBubbles)
+}

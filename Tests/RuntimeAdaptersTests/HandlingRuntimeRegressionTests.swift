@@ -669,7 +669,7 @@ func realCharacterRhythmParametersValidateAndRejectBadRanges() throws {
     if logs.contains(where: { $0.contains("N131 retarget") }) { break }
   }
   #expect(errors.isEmpty, "\(errors)")
-  #expect(logs.contains { $0.contains("N131 retarget") && $0.contains("target=lure") },
+  #expect(logs.contains { $0.contains("N132 retarget") && $0.contains("target=lure") },
     "no fresh lure goal: \(logs.suffix(8))")
 }
 

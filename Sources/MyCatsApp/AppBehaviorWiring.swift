@@ -98,6 +98,7 @@ import Stage
             }
           }
           if debugHarness.objectProbeID != nil { debugHarness.objectProbeFired = true }
+          startInterest(actor: claim.actor, target: .folder, reason: "folder_destination")
           log(String(format:
             "M7 folder assigned actor=%@ script=%@ place=%@ foot=(%.1f,%.1f) estimate=%.1f timeout=%.1f",
             claim.actor, claim.script, claim.place.rawValue, claim.foot.x, claim.foot.y,
@@ -488,7 +489,7 @@ import Stage
           CancellationReporting.attempt(
             actor: command.actor,
             action: "cancel/stop clip=\(cat.mover.scheduler.activeClip ?? "none")", log: log
-          ) { try cat.mover.stop() }
+          ) { try cat.mover.stopAtGaitPose() }
         }
       } else {
         actionQueue.append(HostAction(command: command))
@@ -602,6 +603,19 @@ import Stage
             }.map(\.id))
         )
       })
+    for actor in candidates where !actor.sleeping {
+      if let claimed = food.store.treats.first(where: { treat in
+        treat.owner != nil && treat.owner != actor.id && !treat.beingDragged
+          && (visibleTreats[actor.id]?.contains(treat.id) == true)
+          && (actor.smellRadiusBodies.map { radius in
+            hypot(actor.foot.x - treat.ground.x, actor.foot.y - treat.ground.y)
+              <= radius * actor.bodyLength
+          } ?? true)
+      }) {
+        declineInterest(actor: actor.id, target: .food, reason: "claimed_by_other", now: now)
+        _ = claimed
+      }
+    }
     for choice in foodCoordinator.assign(
       actors: candidates, store: &food.store, visibleTreats: visibleTreats)
     {
@@ -623,6 +637,7 @@ import Stage
         gait: choice.gait, facing: approach.facing, duration: duration, batBefore: bat,
         targetAfterBat: approach.targetAfterBat, at: now)
       {
+        startInterest(actor: choice.actor, target: .food, reason: "food_claimed")
         log("N4 treat claimed id=\(choice.treat) actor=\(choice.actor) ground=\(choice.ground)")
       } else {
         _ = food.store.release(actor: choice.actor)
@@ -645,8 +660,13 @@ import Stage
       let source = ScopedToyObservation(source: toys, allowed: allowed)
       for choice in toyCoordinator.consider(
         now: now, engine: engine, actors: actorsOnDisplay(screen.id, from: actors), source: source,
-        config: toys.interaction, policy: policy)
+        config: toys.interaction, policy: policy,
+        onDeclined: { actor, toy, reason in
+          self.declineInterest(actor: actor, target: toy == "ball" ? .ball : .lure,
+            reason: reason, now: now)
+        })
       {
+        startInterest(actor: choice.actor, target: choice.toy == "ball" ? .ball : .lure, reason: "toy_selected")
         log("M6 toy selected actor=\(choice.actor) toy=\(choice.toy) direct=\(choice.direct)")
       }
     }
@@ -710,7 +730,7 @@ import Stage
               actor: id,
               action: "social-cancel/stop clip=\(cat.mover.scheduler.activeClip ?? "none")",
               log: log
-            ) { try cat.mover.stop() }
+            ) { try cat.mover.stopAtGaitPose() }
           }
         }
       case .command(let command):

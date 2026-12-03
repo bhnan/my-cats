@@ -202,6 +202,7 @@ extension CharacterPresentationAdapter: SocialCharacterView {
 extension CharacterPresentationAdapter: CharacterBodyControl {
   public var isMoving: Bool { mover.isMoving }
   public func stopMotion() throws { try mover.stop() }
+  public func stopMotionAtGaitPose() throws { try mover.stopForHeldTarget() }
   public func move(to point: WorldPoint, retarget: Bool) throws {
     if mover.isMoving {
       if retarget { try mover.retarget(to: point) }

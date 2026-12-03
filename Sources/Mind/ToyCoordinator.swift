@@ -84,12 +84,23 @@ import PetPackKit
 
   public func consider(
     now: Double, engine: ScriptEngine, actors: [MindActor], source: any ToyObservationSource,
-    config: ToyInteractionConfig, policy: InterestPolicy
+    config: ToyInteractionConfig, policy: InterestPolicy,
+    onDeclined: ((String, String, String) -> Void)? = nil
   ) -> [Choice] {
     var choices: [Choice] = []
     for actor in actors {
       let direct = source.consumeToyContact(actor: actor.id)
-      if let needs = actor.needs, !needs.eligible(for: .toy), !direct { continue }
+      if let needs = actor.needs, !needs.eligible(for: .toy), !direct {
+        if actor.state != "sleep",
+          let nearest = ["ball", "lure"].compactMap({ name -> (String, Double)? in
+            guard let toy = source.observedToy(name) else { return nil }
+            let point = toy.groundPosition ?? toy.position
+            let distance = hypot(point.x - actor.foot.x, point.y - actor.foot.y)
+            return distance <= config.attentionBodies * actor.bodyLength ? (name, distance) : nil
+          }).min(by: { $0.1 < $1.1 })
+        { onDeclined?(actor.id, nearest.0, "need_below_threshold") }
+        continue
+      }
       if engine.reservations[actor.id]?.hasPrefix("toy_") == true {
         wasReserved.insert(actor.id)
         continue
@@ -247,14 +258,14 @@ import PetPackKit
         queuedShotTargets[id] = targetGround
         queuedShotGoals[id] = WorldPoint(x: x, y: plan.targetFootY ?? actor.socialFoot.y)
         let wasMoving = actor.isMoving
-        if wasMoving { try actor.stopMotion() }
+        if wasMoving { try actor.stopMotionAtGaitPose() }
         pursuits[id] = pursuit
         return (
           .shotQueued(shot: shot, distanceBodies: d, ready: !wasMoving, replanned: replanned),
           plan
         )
       } else if d <= config.opportunityDistanceBodies && actor.isMoving {
-        try actor.stopMotion()
+        try actor.stopMotionAtGaitPose()
       } else if d > config.opportunityDistanceBodies {
         try approach(actor: actor, target: target, plan: plan, name: name)
       }

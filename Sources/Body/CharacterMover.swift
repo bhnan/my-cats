@@ -26,8 +26,9 @@ public struct CharacterMover {
   }
   private var jumpRun: JumpRun?
   private enum Phase {
-    case idle, prepare, turning, turnFade, facePrepare, faceFade, walking, stopping, stalkExit
+    case idle, prepare, turning, turnFade, waypointFade, facePrepare, faceFade, walking, stopping, stalkExit, skidForTurn
   }
+  private var skidSeen = false
   private var stalkExitClip: String?
   private var stalkExitSeen = false
   private var turnFramesRemaining = 0
@@ -223,7 +224,7 @@ public struct CharacterMover {
       try move(to: destination)
       return
     }
-    if phase == .stopping || phase == .facePrepare || phase == .faceFade {
+    if phase == .stopping || phase == .facePrepare || phase == .faceFade || phase == .waypointFade {
       pendingRetarget = destination
       return
     }
@@ -231,16 +232,17 @@ public struct CharacterMover {
       abs(p.x - foot.x) < 1e-9 ? nil : (p.x < foot.x ? .left : .right)
     }
     if phase == .walking, let desired, desired != facing {
+      // The gait request may still be queued behind stand_up; there is no
+      // active gait to finish yet. Preserve the fresh route until its first
+      // loop boundary instead of requesting an invalid gait interruption.
+      if scheduler.activeClip != movementClipID {
+        waypoints = route
+        return
+      }
       pendingRetarget = destination
       cancelAfterRest = false
-      if character.clips.first(where: { $0.id == movementClipID })?.capabilities.contains("move.stalk") == true,
-        scheduler.activeClip == movementClipID
-      {
-        try scheduler.finishGaitAtPose()
-        finishingAtGaitPose = true
-      } else {
-        try scheduler.request("idle")
-      }
+      try scheduler.finishGaitAtPose()
+      finishingAtGaitPose = true
       phase = .stopping
     } else {
       waypoints = route
@@ -271,9 +273,9 @@ public struct CharacterMover {
     try scheduler.request("idle")
     if isMoving { phase = .stopping }
   }
-  /// A held object pauses pursuit in the gait's authored exit pose. A later
-  /// same-direction release can resume without sitting and standing again.
-  public mutating func stopForHeldTarget() throws {
+  /// Finish a gait at its authored exit pose when a target or behaviour
+  /// interrupts movement. The next behaviour can start without an extra sit.
+  public mutating func stopAtGaitPose() throws {
     guard (phase == .walking || phase == .stopping), scheduler.activeClip == movementClipID,
       character.clips.contains(where: { $0.id == movementClipID && $0.type == .gait })
     else { try stop(); return }
@@ -283,6 +285,8 @@ public struct CharacterMover {
     finishingAtGaitPose = true
     phase = .stopping
   }
+  /// A held object pauses pursuit in the gait's authored exit pose.
+  public mutating func stopForHeldTarget() throws { try stopAtGaitPose() }
   /// Keep a pursuit's current gait alive until its loop boundary even if its
   /// old destination already caused an exit to be scheduled.
   public mutating func deferPursuitReplan() throws {
@@ -314,6 +318,14 @@ public struct CharacterMover {
       phase = .faceFade
       return
     }
+    if character.poses.first(where: { $0.name == scheduler.pose })?.purpose == .move,
+      scheduler.activeClip == nil
+    {
+      facing = direction
+      turnFramesRemaining = 4
+      phase = .faceFade
+      return
+    }
     requestedFacing = direction
     phase = .facePrepare
     if !isRest { try scheduler.request("idle") }
@@ -330,6 +342,15 @@ public struct CharacterMover {
   private func remaining() -> Double {
     guard let point = waypoints.first else { return 0 }
     return hypot(point.x - foot.x, point.y - foot.y)
+  }
+  private func remainingRoute() -> Double {
+    var previous = foot
+    var result = 0.0
+    for point in waypoints {
+      result += hypot(point.x - previous.x, point.y - previous.y)
+      previous = point
+    }
+    return result
   }
   /// Takeoff, airborne loop and landing use authored clips. Movement during
   /// flight shares the same 24 Hz ticks as the animation scheduler.
@@ -431,8 +452,7 @@ public struct CharacterMover {
       }
       if desired != facing {
         if isRest
-          || (parkourSprint
-            && character.poses.first(where: { $0.name == scheduler.pose })?.purpose == .move
+          || (character.poses.first(where: { $0.name == scheduler.pose })?.purpose == .move
             && scheduler.activeClip == nil)
           || (character.clips.first(where: { $0.id == movementClipID }).map {
             $0.capabilities.contains("move.stalk") && $0.fromPose == scheduler.pose
@@ -470,6 +490,14 @@ public struct CharacterMover {
           phase = .walking
         }
       }
+    case .waypointFade:
+      if turnFramesRemaining == 0 {
+        if let target = pendingRetarget {
+          pendingRetarget = nil
+          waypoints = WalkRoute.plan(from: foot, to: target, within: bounds, maxSlope: movementSlope) ?? []
+        }
+        phase = waypoints.isEmpty ? .idle : .walking
+      }
     case .facePrepare:
       if isRest && (scheduler.activeClip == nil || scheduler.activeClip == "idle") {
         if let requestedFacing {
@@ -496,6 +524,13 @@ public struct CharacterMover {
         walk.segments.indices.contains(scheduler.segmentIndex),
         walk.segments[scheduler.segmentIndex].name == "loop", scheduler.frameIndex == 0
       {
+        if let desired = direction, desired != facing, let target = waypoints.last {
+          pendingRetarget = target
+          try scheduler.finishGaitAtPose()
+          finishingAtGaitPose = true
+          phase = .stopping
+          break
+        }
         let unit =
           character.body.length * displayScale * (movementSpeedOverride ?? walk.gaitSpeed ?? 0) / 24
         let loopDistance = Double(walk.segments[scheduler.segmentIndex].frames) * unit
@@ -505,15 +540,9 @@ public struct CharacterMover {
               $0 + unit * WalkSpeed.factor(segment: "outro", frame: $1, count: seg.frames)
             }
           } ?? 0
-        if remaining() <= loopDistance + outroDistance + 1e-6 {
-          if parkourSprint || walk.capabilities.contains("move.stalk") {
-            // Special gaits must return control to their owning behavior at
-            // their authored pose; pose.change cannot route crouch to rest.
-            try scheduler.finishGaitAtPose()
-            finishingAtGaitPose = true
-          } else {
-            try scheduler.request("idle")
-          }
+        if waypoints.count == 1 && remainingRoute() <= loopDistance + outroDistance + 1e-6 {
+          try scheduler.finishGaitAtPose()
+          finishingAtGaitPose = true
           phase = .stopping
         }
       }
@@ -527,7 +556,17 @@ public struct CharacterMover {
           pendingRetarget = nil
           waypoints =
             WalkRoute.plan(from: foot, to: target, within: bounds, maxSlope: movementSlope) ?? []
-          phase = waypoints.isEmpty ? .idle : .prepare
+          if !waypoints.isEmpty, let desired = direction, desired != facing,
+            let gait = character.clips.first(where: { $0.id == movementClipID }),
+            (gait.capabilities.contains("move.run") || gait.capabilities.contains("move.sprint")),
+            let skid = character.clips.first(where: { $0.capabilities.contains("move.skid") && $0.fromPose == scheduler.pose })
+          {
+            skidSeen = false
+            try scheduler.request(skid.id)
+            phase = .skidForTurn
+          } else {
+            phase = waypoints.isEmpty ? .idle : .prepare
+          }
         } else if cancelAfterRest {
           waypoints.removeAll()
           cancelAfterRest = false
@@ -541,6 +580,11 @@ public struct CharacterMover {
           phase = .prepare
         }
       }
+    case .skidForTurn:
+      if let id = scheduler.activeClip,
+        character.clips.first(where: { $0.id == id })?.capabilities.contains("move.skid") == true
+      { skidSeen = true }
+      if skidSeen && scheduler.activeClip == nil { phase = .prepare }
     case .stalkExit:
       if scheduler.activeClip == stalkExitClip { stalkExitSeen = true }
       if stalkExitSeen && scheduler.activeClip != stalkExitClip {
@@ -553,7 +597,7 @@ public struct CharacterMover {
     }
     // Freeze the resting image while the renderer interpolates the mirror over
     // four shared-clock ticks; walking can start on the following tick.
-    if (phase == .turnFade || phase == .faceFade) && turnFramesRemaining > 0 {
+    if (phase == .turnFade || phase == .waypointFade || phase == .faceFade) && turnFramesRemaining > 0 {
       turnProgress = Double(5 - turnFramesRemaining) / 4
       turnFramesRemaining -= 1
       if let lastFrame { return lastFrame }
@@ -578,6 +622,14 @@ public struct CharacterMover {
             gaitSpeed: movementSpeedOverride ?? walk.gaitSpeed ?? 0,
             segment: frame.current.segment, frame: frame.current.frame, count: frame.segmentFrames))
         foot = WorldPoint(x: foot.x + dx / distance * amount, y: foot.y + dy / distance * amount)
+      }
+      if remaining() <= 1e-6 && waypoints.count > 1 {
+        waypoints.removeFirst()
+        if let desired = direction, desired != facing {
+          facing = desired
+          turnFramesRemaining = 4
+          phase = .waypointFade
+        }
       }
     }
     return frame

@@ -22,6 +22,9 @@ import Stage
     }
     do {
       let monotonic = ProcessInfo.processInfo.systemUptime
+      #if MYCATS_TEST_DRIVER
+      sampleSafetyIconsIfRequested(now: monotonic)
+      #endif
       for id in Array(pendingHiddenCharacters)
       where joint?.actors.contains(id) != true && engine?.canForgetActor(id) != false {
         setCharacterHidden(id, hide: true)
@@ -122,6 +125,21 @@ import Stage
           }
         } catch { recoverActor(cat.package.id, error: error) }
       }
+      if steps > 0 {
+        for cat in visibleCats {
+          let id = cat.package.id
+          let purpose = cat.package.poses.first(where: { $0.name == cat.mover.scheduler.pose })?.purpose
+          let stillStanding = purpose == .move && !cat.mover.isMoving
+            && cat.mover.scheduler.activeClip == nil && handlingRuntimes[id] == nil
+            && joint?.actors.contains(id) != true
+          if standingWait.observe(actor: id, stillStanding: stillStanding, now: monotonic - engineStart) {
+            do { try cat.mover.play("idle"); log("N132 standing wait actor=\(id) action=sit") }
+            catch { recoverActor(id, error: error) }
+          }
+        }
+        updateMovementTraces(now: monotonic - engineStart)
+      }
+      updateInterestBubbles(now: monotonic - engineStart)
       advanceParkour(now: monotonic - engineStart)
       for handlingRuntime in Array(handlingRuntimes.values) {
         do {

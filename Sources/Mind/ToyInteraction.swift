@@ -50,14 +50,17 @@ public struct TimedPawPoint: Equatable, Sendable {
 }
 public struct StrikeReach: Equatable, Sendable {
   public let clipID: String, kind: ToyStrike, minHeight: Double, maxHeight: Double, offsetX: Double
+  public let startsInMovePose: Bool
   public init(
-    clipID: String, kind: ToyStrike, minHeight: Double, maxHeight: Double, offsetX: Double
+    clipID: String, kind: ToyStrike, minHeight: Double, maxHeight: Double, offsetX: Double,
+    startsInMovePose: Bool? = nil
   ) {
     self.clipID = clipID
     self.kind = kind
     self.minHeight = minHeight
     self.maxHeight = maxHeight
     self.offsetX = offsetX
+    self.startsInMovePose = startsInMovePose ?? (kind == .forward || kind == .ground)
   }
 }
 public enum StrikePlacement {
@@ -85,7 +88,7 @@ public enum StrikePlacement {
       facing == .left ? 2 * axis - farthest.point.x - pose.foot.x : farthest.point.x - pose.foot.x
     return StrikeReach(
       clipID: clip.id, kind: kind, minHeight: heights.min()!, maxHeight: heights.max()!,
-      offsetX: dx * scale)
+      offsetX: dx * scale, startsInMovePose: pose.purpose == .move)
   }
   public static func reaches(package: CharacterPackage, facing: Facing, scale: Double)
     -> [StrikeReach]
@@ -221,6 +224,7 @@ public enum ToyInteraction {
       return result(.wait)
     }
     let available = eligible.filter { free($0.2) }.sorted {
+      if $0.1.startsInMovePose != $1.1.startsInMovePose { return $0.1.startsInMovePose }
       let a = abs(foot.x - $0.2)
       let b = abs(foot.x - $1.2)
       if abs(a - b) > 1e-9 { return a < b }

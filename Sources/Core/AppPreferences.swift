@@ -27,6 +27,8 @@ public struct AppPreferences: Codable, Equatable, Sendable {
   /// Missing in first-version settings means enabled.
   public var quickActionsEnabled: Bool?
   public var showQuickActions: Bool { quickActionsEnabled ?? true }
+  public var interestBubblesEnabled: Bool?
+  public var showInterestBubbles: Bool { interestBubblesEnabled ?? true }
   public var visible: [String: Bool] = [:]
   public var displayNames: [String: String] = [:]
   public init() {}

@@ -10,12 +10,13 @@ import ServiceManagement
   private let size = NSPopUpButton(), activity = NSPopUpButton(), screen = NSPopUpButton()
   private let folders = NSButton(checkboxWithTitle: "允许使用桌面文件夹", target: nil, action: nil)
   private let quickActions = NSButton(checkboxWithTitle: "显示快捷表情", target: nil, action: nil)
+  private let interestBubbles = NSButton(checkboxWithTitle: "显示兴趣气泡", target: nil, action: nil)
   private let login = NSButton(checkboxWithTitle: "开机启动", target: nil, action: nil)
   private var screenIDs: [UInt32?] = [nil]
   init(preferences: AppPreferences) {
     self.preferences = preferences
     let window = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 440, height: 320), styleMask: [.titled, .closable],
+      contentRect: NSRect(x: 0, y: 0, width: 440, height: 360), styleMask: [.titled, .closable],
       backing: .buffered, defer: false)
     window.title = "我家的猫设置"
     window.isReleasedWhenClosed = false
@@ -39,6 +40,7 @@ import ServiceManagement
       at: screenIDs.firstIndex(where: { $0 == preferences.preferredDisplayID }) ?? 0)
     folders.state = preferences.foldersEnabled ? .on : .off
     quickActions.state = preferences.showQuickActions ? .on : .off
+    interestBubbles.state = preferences.showInterestBubbles ? .on : .off
     login.state = SMAppService.mainApp.status == .enabled ? .on : .off
     for control in [size, activity, screen] {
       control.target = self
@@ -48,6 +50,8 @@ import ServiceManagement
     folders.action = #selector(changed(_:))
     quickActions.target = self
     quickActions.action = #selector(changed(_:))
+    interestBubbles.target = self
+    interestBubbles.action = #selector(changed(_:))
     login.target = self
     login.action = #selector(loginChanged(_:))
     func row(_ title: String, _ view: NSView) -> NSStackView {
@@ -62,7 +66,7 @@ import ServiceManagement
     let hint = NSTextField(wrappingLabelWithString: "显示大小和活跃度立即生效；显示器选择在下次启动时生效。")
     hint.textColor = .secondaryLabelColor
     let stack = NSStackView(views: [
-      row("显示大小", size), row("活跃度", activity), row("启动时在哪块屏幕", screen), folders, quickActions,
+      row("显示大小", size), row("活跃度", activity), row("启动时在哪块屏幕", screen), folders, quickActions, interestBubbles,
       login,
       hint,
     ])
@@ -90,6 +94,7 @@ import ServiceManagement
     }
     preferences.foldersEnabled = folders.state == .on
     preferences.quickActionsEnabled = quickActions.state == .on
+    preferences.interestBubblesEnabled = interestBubbles.state == .on
     onChange?(preferences)
   }
   @objc private func loginChanged(_ sender: Any?) {

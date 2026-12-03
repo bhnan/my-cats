@@ -679,3 +679,18 @@ func realFeatherGapSelectsReachablePounceByCollisionRadius() throws {
   #expect(pursuit.observe(now: 49.9, distanceBodies: 5, config: config) == nil)
   #expect(pursuit.observe(now: 50, distanceBodies: 5, config: config) == "no_near_20s")
 }
+
+@Test func reachableSidePoseStrikePreferredOverSeatedStrike() throws {
+  let c = try toyConfig()
+  let side = StrikeReach(clipID: "bat", kind: .forward, minHeight: 0, maxHeight: 100, offsetX: 80)
+  let seated = StrikeReach(clipID: "swat", kind: .up, minHeight: 0, maxHeight: 150, offsetX: 20)
+  func choose(_ height: Double) -> ToyPlan {
+    ToyInteraction.planWithSeats(
+      toy: .init(x: 200, y: height), toyRadius: 0, foot: .init(x: 180, y: 0),
+      facing: .right, bodyLength: 100, sittingHeight: 100, config: c,
+      right: [side, seated], left: [], occupied: [],
+      bounds: .init(minX: 0, minY: 0, maxX: 500, maxY: 500))
+  }
+  #expect(choose(50).clipID == "bat")
+  #expect(choose(140).clipID == "swat")
+}

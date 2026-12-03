@@ -45,6 +45,43 @@ public enum FinderQuery {
       return {class of every item of desktop, desktop position of every item of desktop, icon size of icon view options of window of desktop}
     end tell
     """
+  #if MYCATS_TEST_DRIVER
+  /// Read only geometry for all desktop icons using the same Finder query as Sense.
+  /// No names, file paths, or icon contents are read.
+  public static func fetchAllIconBounds(screen: WorldRect) -> Result<[WorldRect], FinderQueryFailure> {
+    guard let script = NSAppleScript(source: source) else {
+      return .failure(.init(code: -1, message: "cannot create AppleScript"))
+    }
+    var info: NSDictionary?
+    let result = script.executeAndReturnError(&info)
+    if let info {
+      return .failure(.init(code: (info[NSAppleScript.errorNumber] as? NSNumber)?.intValue ?? -1,
+        message: "Finder Apple Event failed"))
+    }
+    guard result.numberOfItems == 3, let kinds = result.atIndex(1),
+      let positions = result.atIndex(2), let size = result.atIndex(3),
+      kinds.numberOfItems == positions.numberOfItems,
+      size.descriptorType == 0x6c6f_6e67, size.int32Value > 0
+    else { return .failure(.init(code: -1, message: "invalid Finder icon response")) }
+    var points: [WorldPoint] = []
+    if kinds.numberOfItems > 0 {
+      for i in 1...kinds.numberOfItems {
+        guard let position = positions.atIndex(i), position.numberOfItems >= 2,
+          let x = position.atIndex(1), let y = position.atIndex(2),
+          x.descriptorType == 0x6c6f_6e67, y.descriptorType == 0x6c6f_6e67
+        else { return .failure(.init(code: -1, message: "malformed icon position")) }
+        points.append(.init(x: Double(x.int32Value), y: Double(y.int32Value)))
+      }
+    }
+    do {
+      let folders = try FinderFolderParser.parse(
+        classes: Array(repeating: FinderFolderParser.folderClass, count: points.count),
+        positions: points, iconSize: Double(size.int32Value), screen: screen)
+      return .success(folders.map(\.bounds))
+    } catch { return .failure(.init(code: -1, message: "cannot parse icon positions")) }
+  }
+  #endif
+
   public static func fetch(screen: WorldRect) -> Result<[WorldFolder], FinderQueryFailure> {
     guard let script = NSAppleScript(source: source) else {
       return .failure(.init(code: -1, message: "cannot create AppleScript"))

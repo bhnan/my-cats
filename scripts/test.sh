@@ -12,3 +12,6 @@ swift test \
   -Xlinker -F"$frameworks" \
   -Xlinker -rpath -Xlinker "$frameworks" \
   -Xswiftc -plugin-path -Xswiftc "$plugins"
+
+# The input guard self-test uses synthetic rectangles only; it never posts events.
+swift scripts/test-mouse-driver.swift --selftest

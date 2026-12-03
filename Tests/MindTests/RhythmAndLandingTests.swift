@@ -24,6 +24,19 @@ private let area = WorldRect(minX: 0, minY: 0, maxX: 1000, maxY: 600)
   #expect(!cleanup.contains { $0.action == .cancel })
 }
 
+@Test func movementPreemptionSkipsOnlyImplicitRestCleanup() throws {
+  let basic = ScriptDefinition(id: "relocate", kind: .autonomous, cast: ["cat": .init()],
+    score: .init(weight: 1), steps: [.init(kind: .goto, point: .init(x: 600, y: 200))])
+  let run = Run(basic, "a")
+  run.cancel(reaction: "__cursor_stalk_a", preserveSleep: false, preserveMovementPose: true)
+  #expect(run.cancelling && run.nodes.isEmpty && run.pendingReaction == "__cursor_stalk_a")
+  let explicit = ScriptDefinition(id: "custom", kind: .autonomous, cast: ["cat": .init()],
+    score: .init(weight: 1), steps: [], onCancel: [.init(kind: .effect, value: "hearts")])
+  let authored = Run(explicit, "a")
+  authored.cancel(reaction: nil, preserveSleep: false, preserveMovementPose: true)
+  #expect(authored.nodes.count == 1)
+}
+
 @Test func sleepRecoveryFillsAtTheChosenDeadline() throws {
   var tracker = NeedsTracker()
   let p = try defaults()

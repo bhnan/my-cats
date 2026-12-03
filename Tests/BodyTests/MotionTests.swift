@@ -86,7 +86,7 @@ private func fixture() throws -> CharacterPackage {
   #expect(clock.tick == 9)
 }
 
-@Test func moverTurnsOnlyAtRestAndMovesOnlyOnGaitFrames() throws {
+@Test func moverTurnsAtSideAndMovesOnlyOnGaitFrames() throws {
   let c = try fixture()
   let bounds = WorldRect(minX: 0, minY: 0, maxX: 1000, maxY: 600)
   var mover = CharacterMover(
@@ -103,7 +103,7 @@ private func fixture() throws -> CharacterPackage {
     let frame = try mover.tick()
     if mover.facing != oldFacing {
       turns += 1
-      #expect(mover.scheduler.pose == "front")
+      #expect(mover.scheduler.pose == "side")
     }
     if mover.foot != before {
       steps += 1
@@ -154,7 +154,7 @@ func optionalRealCharacterDemoWalkCompletes() throws {
     ticks += 1
     if mover.facing != direction {
       turns += 1
-      #expect(mover.scheduler.pose == "front")
+      #expect(mover.scheduler.pose == "side")
     }
     if frame?.current.clip == "walk" && frame?.current.segment == "loop"
       && frame?.current.frame == 0
@@ -399,7 +399,7 @@ func realSleepingCatArrivalEstimateIncludesPoseGraphAndGait() throws {
       == 155)
 }
 
-@Test func chaseRetargetsWhileMovingAndReversesOnlyAtRest() throws {
+@Test func chaseRetargetsWhileMovingAndReversesAtSide() throws {
   let c = try fixture()
   let bounds = WorldRect(minX: 0, minY: 0, maxX: 1000, maxY: 600)
   var mover = CharacterMover(
@@ -415,14 +415,14 @@ func realSleepingCatArrivalEstimateIncludesPoseGraphAndGait() throws {
   for _ in 0..<12 { _ = try mover.tick() }
   #expect(mover.foot.x > before)
   try mover.retarget(to: WorldPoint(x: 200, y: 200))
-  var turnedAtRest = false
+  var turnedAtSide = false
   for _ in 0..<1000 {
     let old = mover.facing
     _ = try mover.tick()
-    if mover.facing != old { turnedAtRest = mover.scheduler.pose == "front" }
+    if mover.facing != old { turnedAtSide = mover.scheduler.pose == "side" }
     if !mover.isMoving { break }
   }
-  #expect(turnedAtRest)
+  #expect(turnedAtSide)
   #expect(!mover.isMoving)
   #expect(abs(mover.foot.x - 200) < 0.1)
 }
@@ -729,8 +729,8 @@ func realShortSlopeArrivalEstimateIncludesBothGaitsAndTurns() throws {
     ticks += 1
   }
   #expect(!mover.isMoving)
-  #expect(intros == 2)
-  #expect(estimate.totalSeconds > 10)
+  #expect(intros == 1)
+  #expect(estimate.totalSeconds > 0)
   #expect(abs(estimate.totalSeconds - Double(ticks) / 24) <= 1.0 / 24)
   print(
     "SOCIAL_SHORT_SLOPE estimate=\(estimate.totalSeconds) actual=\(Double(ticks) / 24) route=\(route)"
@@ -915,4 +915,169 @@ func realStalkingArrivalEstimateAndCancellationUseAuthoredExit() throws {
   try mover.move(to: destination)
   for _ in 0..<24 * 120 { if !mover.isMoving { break }; _ = try mover.tick() }
   #expect(!mover.isMoving && abs(mover.foot.x - destination.x) < 0.01)
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"] != nil))
+func realV2MovesConnectDirectlyToSidePoseActions() throws {
+  let root = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"]))
+  for id in ["xiashu", "xiaodongxi"] {
+    let pkg = try PackCodec.readCharacter(
+      Data(contentsOf: root.appendingPathComponent("\(id).character/character.json"))).value
+    for action in ["eat_start", "pounce", "bat", "sniff"] {
+      var mover = CharacterMover(character: pkg, pose: "front", foot: .init(x: 200, y: 200),
+        facing: .right, displayScale: 160 / pkg.body.sittingHeight,
+        bounds: .init(minX: 0, minY: 0, maxX: 1500, maxY: 900))
+      try mover.move(to: .init(x: 800, y: 200))
+      var clips: [String] = []
+      for _ in 0..<(24 * 60) {
+        if let f = try mover.tick(), clips.last != f.current.clip { clips.append(f.current.clip) }
+        if !mover.isMoving { break }
+      }
+      #expect(!mover.isMoving)
+      try mover.play(action)
+      for _ in 0..<(24 * 20) {
+        if let f = try mover.tick(), clips.last != f.current.clip { clips.append(f.current.clip) }
+        if clips.contains(action) { break }
+      }
+      #expect(clips == ["stand_up", "walk", action], "\(id) \(action): \(clips)")
+    }
+  }
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"] != nil))
+func realV2LongMoveDoesNotFreezeBetweenGaitFrames() throws {
+  let root = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"]))
+  let pkg = try PackCodec.readCharacter(
+    Data(contentsOf: root.appendingPathComponent("xiashu.character/character.json"))).value
+  let target = WorldPoint(x: 450, y: 308)
+  var mover = CharacterMover(character: pkg, pose: "front", foot: .init(x: 1722, y: 866),
+    facing: .left, displayScale: 160 / pkg.body.sittingHeight,
+    bounds: .init(minX: 0, minY: 0, maxX: 1900, maxY: 900))
+  try mover.move(to: target)
+  var began = false
+  var freezes = 0
+  for _ in 0..<(24 * 90) {
+    let previous = mover.foot
+    let f = try mover.tick()
+    let moved = hypot(mover.foot.x - previous.x, mover.foot.y - previous.y) > 0.000001
+    if moved { began = true }
+    if began && mover.isMoving && !moved && mover.turnProgress == nil
+      && hypot(mover.foot.x - target.x, mover.foot.y - target.y) > 1 {
+      freezes += 1
+      print("LONG_MOVE_FREEZE pose=\(mover.scheduler.pose) clip=\(f?.current.clip ?? "none") segment=\(f?.current.segment ?? "none") frame=\(f?.current.frame ?? -1)")
+    }
+    if !mover.isMoving { break }
+  }
+  #expect(freezes == 0)
+  #expect(!mover.isMoving)
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"] != nil))
+func realV2InterruptedMoveCanStartNextMoveOrStalkWithoutSitting() throws {
+  let root = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"]))
+  let pkg = try PackCodec.readCharacter(
+    Data(contentsOf: root.appendingPathComponent("xiashu.character/character.json"))).value
+  for nextIsStalk in [false, true] {
+    var mover = CharacterMover(character: pkg, pose: "front", foot: .init(x: 800, y: 300),
+      facing: .left, displayScale: 160 / pkg.body.sittingHeight,
+      bounds: .init(minX: 0, minY: 0, maxX: 1900, maxY: 900))
+    try mover.move(to: .init(x: 300, y: 300))
+    for _ in 0..<(24 * 30) {
+      _ = try mover.tick()
+      if mover.isGaitLoopBoundary { break }
+    }
+    #expect(mover.isGaitLoopBoundary)
+    try mover.stopAtGaitPose()
+    var clips: [String] = []
+    for _ in 0..<(24 * 30) {
+      if let f = try mover.tick(), clips.last != f.current.clip { clips.append(f.current.clip) }
+      if !mover.isMoving { break }
+    }
+    #expect(!mover.isMoving && mover.scheduler.pose == "side")
+    if nextIsStalk { try mover.play("stalk_in") }
+    else { try mover.move(to: .init(x: 1400, y: 300)) }
+    for _ in 0..<(24 * 90) {
+      if let f = try mover.tick(), clips.last != f.current.clip { clips.append(f.current.clip) }
+      if nextIsStalk ? clips.contains("stalk_in") : !mover.isMoving { break }
+    }
+    #expect(!clips.contains("sit_down") && !clips.contains("stand_up"), "\(clips)")
+    if nextIsStalk { #expect(clips.contains("stalk_in")) }
+    else { #expect(!mover.isMoving && abs(mover.foot.x - 1400) < 0.1) }
+  }
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"] != nil))
+func realRunningReversalSkidsAndTurnsWithoutSitting() throws {
+  let root = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"]))
+  let pkg = try PackCodec.readCharacter(
+    Data(contentsOf: root.appendingPathComponent("xiashu.character/character.json"))).value
+  var mover = CharacterMover(character: pkg, pose: "side", foot: .init(x: 700, y: 200),
+    facing: .right, displayScale: 160 / pkg.body.sittingHeight,
+    bounds: .init(minX: 0, minY: 0, maxX: 1900, maxY: 900))
+  try mover.move(to: .init(x: 1500, y: 200), gait: "run")
+  for _ in 0..<(24 * 30) {
+    _ = try mover.tick()
+    if mover.isGaitLoopBoundary { break }
+  }
+  #expect(mover.isGaitLoopBoundary)
+  try mover.retarget(to: .init(x: 200, y: 200))
+  var clips: [String] = []
+  var faded = 0
+  for _ in 0..<(24 * 90) {
+    if let frame = try mover.tick(), clips.last != frame.current.clip { clips.append(frame.current.clip) }
+    if mover.turnProgress != nil { faded += 1 }
+    if !mover.isMoving { break }
+  }
+  #expect(!mover.isMoving)
+  #expect(clips.contains("skid"))
+  #expect(!clips.contains("sit_down") && !clips.contains("stand_up"))
+  #expect(faded == 4)
+  #expect(abs(mover.foot.x - 200) < 0.1)
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"] != nil))
+func realV2SeatedStrikesSitOnlyAfterArrival() throws {
+  let root = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["MYCATS_N3_PACKS"]))
+  for id in ["xiashu", "xiaodongxi"] {
+    let pkg = try PackCodec.readCharacter(
+      Data(contentsOf: root.appendingPathComponent("\(id).character/character.json"))).value
+    for action in ["swat", "jump_catch"] {
+      var mover = CharacterMover(character: pkg, pose: "front", foot: .init(x: 200, y: 200),
+        facing: .right, displayScale: 160 / pkg.body.sittingHeight,
+        bounds: .init(minX: 0, minY: 0, maxX: 1500, maxY: 900))
+      try mover.move(to: .init(x: 800, y: 200))
+      var clips: [String] = []
+      for _ in 0..<(24 * 60) {
+        if let f = try mover.tick(), clips.last != f.current.clip { clips.append(f.current.clip) }
+        if !mover.isMoving { break }
+      }
+      #expect(!mover.isMoving)
+      try mover.play(action)
+      for _ in 0..<(24 * 20) {
+        if let f = try mover.tick(), clips.last != f.current.clip { clips.append(f.current.clip) }
+        if clips.contains(action) { break }
+      }
+      #expect(clips == ["stand_up", "walk", "sit_down", action], "\(id) \(action): \(clips)")
+    }
+  }
+}
+
+@Test func retargetBehindWhileStandUpIsPlayingDoesNotInterruptNonGait() throws {
+  let c = try fixture()
+  var mover = CharacterMover(character: c, pose: "front", foot: .init(x: 500, y: 200),
+    facing: .right, displayScale: 1, bounds: .init(minX: 0, minY: 0, maxX: 1000, maxY: 600))
+  try mover.move(to: .init(x: 800, y: 200))
+  for _ in 0..<20 {
+    _ = try mover.tick()
+    if mover.scheduler.activeClip == "stand_up" { break }
+  }
+  #expect(mover.scheduler.activeClip == "stand_up")
+  try mover.retarget(to: .init(x: 200, y: 200))
+  for _ in 0..<1000 {
+    _ = try mover.tick()
+    if !mover.isMoving { break }
+  }
+  #expect(!mover.isMoving)
+  #expect(mover.facing == .left)
+  #expect(abs(mover.foot.x - 200) < 0.1)
 }

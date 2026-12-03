@@ -712,3 +712,21 @@ private func simulate(_ level: ActivityLevel, seconds: Double = 1800, seed: UInt
   #expect(!engine.history.contains { $0.script == "__food_cat" && $0.event.contains("timeout") })
   #expect(engine.reservations["cat"] == "__food_cat")
 }
+
+@Test func sniffAirOnlyBeforeFoodWhenAlreadySitting() {
+  for sitting in [false, true] {
+    let engine = ScriptEngine(library: .init(scripts: [], issues: []),
+      bounds: .init(minX: 0, minY: 0, maxX: 500, maxY: 500), automatic: false)
+    let actor = MindActor(id: "cat", capabilities: ["eat.in", "eat.loop", "eat.out", "sniff.air"],
+      stateFlags: sitting ? ["sitting"] : [], foot: .init(x: 50, y: 50), bodyLength: 100)
+    let accepted = engine.requestFood(actor: actor, treat: 1, target: .init(x: 200, y: 50),
+      gait: "walk", duration: 2, at: 0)
+    #expect(accepted)
+    let commands = engine.tick(at: 0, actors: [actor])
+    if sitting {
+      #expect(commands.first?.action == .play(capability: "sniff.air", count: 1, duration: nil, until: nil))
+    } else {
+      #expect(commands.first?.action == .chase("food:1"))
+    }
+  }
+}

@@ -47,7 +47,7 @@ extension ScriptEngine {
     }
     let id = "__food_" + actor.id
     var steps: [ScriptStep] = []
-    if actor.capabilities.contains("sniff.air") {
+    if actor.capabilities.contains("sniff.air"), actor.stateFlags.contains("sitting") {
       steps.append(.init(kind: .play, value: "sniff.air", count: 1))
     }
     steps.append(.init(kind: .chase, value: "food:" + String(treat), timeoutSec: 240))

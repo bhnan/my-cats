@@ -141,8 +141,19 @@ import Stage
       let x = bounds.minX + (bounds.maxX - bounds.minX) * t
       let y =
         bounds.minY + (bounds.maxY - bounds.minY) * (args.contains("--m6-center") ? 0.55 : 0.28)
-      let origin = WorldPoint(x: x, y: y)
-      let destination = WorldPoint(x: x, y: min(bounds.maxY - 1, y + 250))
+      var origin = WorldPoint(x: x, y: y)
+      #if MYCATS_TEST_DRIVER
+      if args.contains("--debug"), let i = args.firstIndex(of: "--test-cat-band"),
+        i + 3 < args.count, let left = Double(args[i + 1]), let right = Double(args[i + 2]),
+        let groundY = Double(args[i + 3]), left.isFinite, right.isFinite, groundY.isFinite,
+        left <= right
+      {
+        let proposed = WorldPoint(x: left + (right - left) * t, y: groundY)
+        guard bounds.contains(proposed) else { throw StageDecodeError.message("test cat position outside bounds") }
+        origin = proposed
+      }
+      #endif
+      let destination = WorldPoint(x: origin.x, y: min(bounds.maxY - 1, origin.y + 250))
       cats.append(
         try CharacterPresentationAdapter(
           package: pkg, root: dir, masks: masks, bounds: bounds, origin: origin,

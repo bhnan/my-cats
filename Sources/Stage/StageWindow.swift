@@ -16,6 +16,17 @@ public struct StageQuickButton: Equatable, Sendable {
   }
 }
 
+public struct StageInterestBubble: Equatable, Sendable {
+  public let actor: String, symbol: String
+  public let center: WorldPoint
+  public let interested: Bool
+  public let opacity: Double
+  public init(actor: String, symbol: String, center: WorldPoint, interested: Bool, opacity: Double) {
+    self.actor = actor; self.symbol = symbol; self.center = center
+    self.interested = interested; self.opacity = opacity
+  }
+}
+
 enum ToyHit {
   static func circle(point: WorldPoint, center: WorldPoint, radius: Double) -> Bool {
     radius > 0 && hypot(point.x - center.x, point.y - center.y) <= radius
@@ -50,6 +61,8 @@ enum ToyHit {
   private var pairHit: StageSprite?
   private var quickButtons: [StageQuickButton] = []
   private var quickLayers: [CALayer] = []
+  private var interestBubbles: [StageInterestBubble] = []
+  private var interestLayers: [CALayer] = []
   private var toySprites: [StageSprite] = []
   private var foodSprites: [StageSprite] = []
   private var pairGroundY: Double?
@@ -294,6 +307,53 @@ enum ToyHit {
       shape.addSublayer(label)
       panel.contentView?.layer?.addSublayer(shape)
       quickLayers.append(shape)
+    }
+    CATransaction.commit()
+  }
+  /// Thought bubbles are decorative and never participate in hit testing.
+  public func setInterestBubbles(_ bubbles: [StageInterestBubble]) {
+    guard bubbles != interestBubbles else { return }
+    interestBubbles = bubbles
+    recordLayerChange("interest")
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    interestLayers.forEach { $0.removeFromSuperlayer() }
+    interestLayers.removeAll()
+    for bubble in bubbles {
+      let root = CALayer()
+      root.frame = CGRect(x: bubble.center.x - screenFrame.minX - 17,
+                          y: bubble.center.y - screenFrame.minY - 17,
+                          width: 34, height: 34)
+      root.opacity = Float(min(1, max(0, bubble.opacity)))
+      let cloud = CAShapeLayer()
+      cloud.frame = root.bounds
+      cloud.path = CGPath(ellipseIn: cloud.bounds, transform: nil)
+      cloud.fillColor = NSColor.white.withAlphaComponent(0.7).cgColor
+      root.addSublayer(cloud)
+      let emoji = CATextLayer()
+      emoji.frame = CGRect(x: bubble.interested ? 0 : -4, y: 5, width: 34, height: 24)
+      emoji.string = bubble.symbol
+      emoji.fontSize = 20
+      emoji.alignmentMode = .center
+      emoji.contentsScale = screenScale
+      emoji.opacity = bubble.interested ? 1 : 0.4
+      root.addSublayer(emoji)
+      if !bubble.interested {
+        let dots = CATextLayer()
+        dots.frame = CGRect(x: 20, y: 5, width: 14, height: 14)
+        dots.string = "…"; dots.fontSize = 11; dots.contentsScale = screenScale
+        dots.foregroundColor = NSColor.darkGray.cgColor
+        root.addSublayer(dots)
+      }
+      for (x, y, d) in [(9.0, -4.0, 5.0), (6.0, -8.0, 3.0)] {
+        let dot = CAShapeLayer()
+        dot.frame = CGRect(x: x, y: y, width: d, height: d)
+        dot.path = CGPath(ellipseIn: dot.bounds, transform: nil)
+        dot.fillColor = NSColor.white.withAlphaComponent(0.7).cgColor
+        root.addSublayer(dot)
+      }
+      panel.contentView?.layer?.addSublayer(root)
+      interestLayers.append(root)
     }
     CATransaction.commit()
   }

@@ -152,7 +152,7 @@ final class Run {
     self.folderRestUntilRelocation = folderRestUntilRelocation
     nodes = script.steps.map(Node.init)
   }
-  func cancel(reaction: String?, preserveSleep: Bool) {
+  func cancel(reaction: String?, preserveSleep: Bool, preserveMovementPose: Bool = false) {
     guard !cancelling else {
       if let reaction { pendingReaction = reaction }
       return
@@ -164,7 +164,7 @@ final class Run {
     nodes =
       preserveSleep
       ? []
-      : (script.onCancel ?? [ScriptStep(kind: .pose, value: "rest", timeoutSec: 30)]).map(Node.init)
+      : (script.onCancel ?? (preserveMovementPose ? [] : [ScriptStep(kind: .pose, value: "rest", timeoutSec: 30)])).map(Node.init)
   }
 }
 /// Pure deterministic scheduling and execution; callers supply world snapshots and command completions.
@@ -398,7 +398,7 @@ public final class ScriptEngine {
     scripts.removeAll { $0.id == id }
     scripts.append(script)
     if let run = active[actor.id] {
-      run.cancel(reaction: id, preserveSleep: false)
+      run.cancel(reaction: id, preserveSleep: false, preserveMovementPose: true)
     } else {
       pending[actor.id] = id
     }

@@ -110,6 +110,13 @@ import Stage
   var pendingHandlingTerminalFrames: [String: FrameReference] = [:]
   var handlingParameters = HandlingMotion.Parameters()
   var manualHoldActors: Set<String> = []
+  var standingWait = StandingWait()
+  var interestTracker = InterestTracker()
+  struct InterestEpisode {
+    let target: InterestTracker.Target
+    var observedReservation = false
+  }
+  var interestEpisodes: [String: InterestEpisode] = [:]
   var quickBar = QuickActionBar()
   var lastTracedQuickButtons: [StageQuickButton] = []
   var lastScreenHitTrace = 0.0
@@ -122,6 +129,8 @@ import Stage
   var quickPress: QuickPress?
   var draggedPlacedTreat: (id: Int, offset: WorldPoint)?
   #if MYCATS_TEST_DRIVER
+    var lastSafetyIconsSample = -Double.infinity
+    var safetyIconsInFlight = false
     var lastTracedFoodBounds: [String: WorldRect] = [:]
   #endif
   var toys: ToyRuntime?
@@ -150,6 +159,8 @@ import Stage
   let jointRenderer = JointRenderer()
   var cachedPairDisplay: JointRenderer.Display?
 
+  var movementTraces: [String: MovementTrace] = [:]
+  var movementTraceEndedAt: [String: Double] = [:]
   var actionQueue: [HostAction] = [], engineLogIndex = 0
   var engineStart = 0.0
   var needsConfigAttempted: Set<String> = []

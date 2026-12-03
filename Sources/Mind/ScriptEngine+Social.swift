@@ -51,7 +51,7 @@ extension ScriptEngine {
       let required = script.when.all + (script.when.actors?[slot] ?? [])
       let preserve = required.contains("sleep") && actor.states.contains("sleep")
       old.pendingReaction = nil
-      old.cancel(reaction: nil, preserveSleep: preserve)
+      old.cancel(reaction: nil, preserveSleep: preserve, preserveMovementPose: true)
       log(now, id, old.script.id, "preempted by social \(script.id)")
     }
     return true

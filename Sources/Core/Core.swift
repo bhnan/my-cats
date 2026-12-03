@@ -126,10 +126,15 @@ public struct ToyTargetSnapshot: Equatable, Sendable {
 @MainActor public protocol CharacterBodyControl: SocialCharacterView {
   var isMoving: Bool { get }
   func stopMotion() throws
+  func stopMotionAtGaitPose() throws
   func move(to point: WorldPoint, retarget: Bool) throws
   func strikePreparationSeconds(clipID: String) throws -> Double
   func face(_ direction: Facing) throws
   func play(_ clipID: String) throws
+}
+
+public extension CharacterBodyControl {
+  func stopMotionAtGaitPose() throws { try stopMotion() }
 }
 
 /// Stage/physics attack commands consumed by the behavior coordinator.

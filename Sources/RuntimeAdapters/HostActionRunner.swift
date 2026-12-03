@@ -382,19 +382,10 @@ public struct HostAction {
               let new = approach.target
               let dx = new.x - cat.mover.foot.x
               let forward = abs(dx) < 1 || (dx > 0) == (cat.mover.facing == .right)
-              if forward {
-                try cat.mover.retarget(to: new)
-                item.previousGoal = new
-                if let old, hypot(new.x - old.x, new.y - old.y) >= 0.5 * length {
-                  log("N131 retarget actor=\(command.actor) target=food:\(id) old=\(old) new=\(new) mode=same_direction")
-                }
-              } else {
-                item.previousGoal = old
-                item.logRetarget = true
-                item.stopRequestedAt = now
-                item.targetGate.requestStop()
-                try cat.mover.stop()
-                break
+              try cat.mover.retarget(to: new)
+              item.previousGoal = new
+              if let old, hypot(new.x - old.x, new.y - old.y) >= 0.5 * length {
+                log("N132 retarget actor=\(command.actor) target=food:\(id) old=\(old) new=\(new) mode=\(forward ? "same_direction" : "turn")")
               }
             }
             if decision == .restart || (!cat.mover.isMoving && item.previousGoal == nil) {
@@ -519,14 +510,14 @@ public struct HostAction {
               }
               let dx = goal.map { $0.x - cat.mover.foot.x }
               let forward = dx.map { abs($0) < 1 || ($0 > 0) == (cat.mover.facing == .right) } ?? false
-              if forward, let goal {
+              if let goal {
                 try cat.mover.retarget(to: goal)
                 item.cachedToyPlan = plan
                 item.stopForStrike = false
                 toyCoordinator.prepareRetarget(actor: command.actor)
                 let length = cat.package.body.length * cat.scale
                 if let old, hypot(goal.x - old.x, goal.y - old.y) >= 0.5 * length {
-                  log("N131 retarget actor=\(command.actor) target=\(name) old=\(old) new=\(goal) mode=same_direction")
+                  log("N132 retarget actor=\(command.actor) target=\(name) old=\(old) new=\(goal) mode=\(forward ? "same_direction" : "turn")")
                 }
               } else {
                 item.previousGoal = old
